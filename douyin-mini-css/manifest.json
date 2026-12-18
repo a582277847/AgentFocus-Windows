@@ -1,8 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Douyin Mini Compact UI",
-  "version": "1.9.0",
-  "description": "Compact UI, 16:9 centering, and custom title/icon for Douyin mini-windows.",
+  "version": "2.0.0",
+  "description": "Live-synced independent UI scaling for 9:16 portrait and 16:9 landscape Douyin mini-windows.",
+  "host_permissions": [
+    "http://127.0.0.1:18923/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
     {
       "matches": ["https://*.douyin.com/*", "https://douyin.com/*"],

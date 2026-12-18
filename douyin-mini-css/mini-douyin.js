@@ -1,7 +1,6 @@
 (() => {
   const MAX_MINI_WIDTH = 560;
   const CUSTOM_TITLE = '正在努力工作... (编译中)';
-  // Minimalist dark dev-console icon with an abstract cyan/purple orbit + terminal spark
   const CUSTOM_FAVICON_SVG =
     'data:image/svg+xml,' +
     encodeURIComponent(
@@ -16,26 +15,31 @@
       `</svg>`
     );
 
-  const STORAGE_KEY = 'dy_mini_ui_scales_v1';
-  let rightScale = 0.52;
-  let bottomScale = 0.65;
-  let danmuScale = 0.52;
-  let ctrlScale = 0.65;
+  const STORAGE_KEY = 'dy_mini_ui_profiles_v2';
+  let profiles = {
+    portrait: { rightScale: 0.62, bottomScale: 0.72, ctrlScale: 0.78, danmuScale: 0.58 },
+    landscape: { rightScale: 0.48, bottomScale: 0.62, ctrlScale: 0.62, danmuScale: 0.48 }
+  };
 
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-    if (saved) {
-      if (typeof saved.rightScale === 'number') rightScale = saved.rightScale;
-      if (typeof saved.bottomScale === 'number') bottomScale = saved.bottomScale;
-      if (typeof saved.danmuScale === 'number') danmuScale = saved.danmuScale;
-      if (typeof saved.ctrlScale === 'number') ctrlScale = saved.ctrlScale;
+    if (saved && saved.portrait && saved.landscape) {
+      profiles = saved;
     }
   } catch {}
 
-  function saveScales() {
+  function saveProfiles() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ rightScale, bottomScale, danmuScale, ctrlScale }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(profiles));
     } catch {}
+  }
+
+  function isLandscape() {
+    return window.innerWidth > window.innerHeight;
+  }
+
+  function activeProfile() {
+    return isLandscape() ? profiles.landscape : profiles.portrait;
   }
 
   function applyStealthBranding() {
@@ -56,19 +60,19 @@
   }
 
   function applyScaleVars() {
+    const p = activeProfile();
     const root = document.documentElement.style;
-    root.setProperty('--dy-mini-right-scale', String(rightScale));
-    root.setProperty('--dy-mini-bottom-scale', String(bottomScale));
-    root.setProperty('--dy-mini-danmu-scale', String(danmuScale));
-    root.setProperty('--dy-mini-ctrl-scale', String(ctrlScale));
+    root.setProperty('--dy-mini-right-scale', String(p.rightScale));
+    root.setProperty('--dy-mini-bottom-scale', String(p.bottomScale));
+    root.setProperty('--dy-mini-ctrl-scale', String(p.ctrlScale));
+    root.setProperty('--dy-mini-danmu-scale', String(p.danmuScale));
   }
 
   function clearMarks() {
-    document.querySelectorAll('[data-dy-mini-right],[data-dy-mini-bottom],[data-dy-mini-controls],[data-dy-mini-landscape-video],[data-dy-mini-close],[data-dy-mini-msg]').forEach(el => {
+    document.querySelectorAll('[data-dy-mini-right],[data-dy-mini-bottom],[data-dy-mini-controls],[data-dy-mini-close],[data-dy-mini-msg]').forEach(el => {
       el.removeAttribute('data-dy-mini-right');
       el.removeAttribute('data-dy-mini-bottom');
       el.removeAttribute('data-dy-mini-controls');
-      el.removeAttribute('data-dy-mini-landscape-video');
       el.removeAttribute('data-dy-mini-close');
       el.removeAttribute('data-dy-mini-msg');
     });
@@ -98,25 +102,25 @@
   function scanAndCompact() {
     applyStealthBranding();
 
-    if (window.innerWidth > MAX_MINI_WIDTH) {
+    if (window.innerWidth > MAX_MINI_WIDTH && window.innerHeight > 460) {
       clearMarks();
       return;
     }
 
     applyScaleVars();
 
-    // 1. Locate right-side action bar via like/comment/collect/share anchors
+    // 1. Right-side action bar
     const rightAnchors = document.querySelectorAll(
       '[data-e2e="video-player-digg"], [data-e2e="feed-comment-icon"], [data-e2e="video-player-collect"]'
     );
     rightAnchors.forEach(anchor => {
-      const container = findOverlayContainer(anchor, 0.38, 0.88);
+      const container = findOverlayContainer(anchor, 0.42, 0.92);
       if (container && !container.querySelector('video')) {
         container.setAttribute('data-dy-mini-right', '1');
       }
     });
 
-    // 2. Locate bottom-left video info overlay via video-desc / video-info-wrap
+    // 2. Bottom-left video info overlay
     const bottomAnchors = document.querySelectorAll(
       '#video-info-wrap, [data-e2e="video-desc"], [data-e2e="feed-video-nickname"]'
     );
@@ -127,12 +131,12 @@
       }
     });
 
-    // 3. Fallback heuristic for obfuscated DOM: controls & landscape video centering
+    // 3. Bottom playback control bar
     document.querySelectorAll('xg-controls').forEach(ctrl => {
       ctrl.setAttribute('data-dy-mini-controls', '1');
     });
 
-    // 4. Shrink giant top-left circular close (X) button & top-right message pill
+    // 4. Giant top-left circular close (X) button & top-right message pill
     document.querySelectorAll('div, button').forEach(el => {
       if (el.hasAttribute('data-dy-mini-close') || el.hasAttribute('data-dy-mini-msg')) {
         return;
@@ -140,7 +144,6 @@
       const rect = el.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
 
-      // Top-left circular close button (find outermost compact wrapper containing an SVG X and no text)
       if (rect.left >= 0 && rect.left < 160 &&
           rect.top >= 0 && rect.top < 160 &&
           rect.width >= 28 && rect.width <= 120 &&
@@ -153,7 +156,6 @@
         el.setAttribute('data-dy-mini-close', '1');
       }
 
-      // Top-right floating "消息 (99+)" pill
       if (rect.top >= 0 && rect.top < 140 &&
           rect.right > window.innerWidth * 0.55 &&
           rect.width >= 60 && rect.width <= 180 &&
@@ -166,47 +168,34 @@
     });
   }
 
-  // Hotkeys:
-  // Alt + - / Alt + = : shrink / enlarge overall UI (right bar, text, danmu, bottom bar)
-  // Alt + [ / Alt + ] : shrink / enlarge bottom playback control bar independently
-  // Alt + 0           : reset all scales to defaults
-  window.addEventListener('keydown', (e) => {
-    if (!e.altKey) return;
-    if (e.key === '-' || e.key === '_') {
-      rightScale = Math.max(0.32, +(rightScale - 0.06).toFixed(2));
-      bottomScale = Math.max(0.4, +(bottomScale - 0.06).toFixed(2));
-      danmuScale = Math.max(0.32, +(danmuScale - 0.06).toFixed(2));
-      ctrlScale = Math.max(0.38, +(ctrlScale - 0.06).toFixed(2));
-      applyScaleVars();
-      saveScales();
-    } else if (e.key === '=' || e.key === '+') {
-      rightScale = Math.min(1.0, +(rightScale + 0.06).toFixed(2));
-      bottomScale = Math.min(1.0, +(bottomScale + 0.06).toFixed(2));
-      danmuScale = Math.min(1.0, +(danmuScale + 0.06).toFixed(2));
-      ctrlScale = Math.min(1.0, +(ctrlScale + 0.06).toFixed(2));
-      applyScaleVars();
-      saveScales();
-    } else if (e.key === '[' || e.key === '{') {
-      ctrlScale = Math.max(0.35, +(ctrlScale - 0.07).toFixed(2));
-      applyScaleVars();
-      saveScales();
-    } else if (e.key === ']' || e.key === '}') {
-      ctrlScale = Math.min(1.0, +(ctrlScale + 0.07).toFixed(2));
-      applyScaleVars();
-      saveScales();
-    } else if (e.key === '0') {
-      rightScale = 0.52;
-      bottomScale = 0.65;
-      danmuScale = 0.52;
-      ctrlScale = 0.65;
-      applyScaleVars();
-      saveScales();
-    }
-  });
+  // Poll live slider config from Agent Focus Windows (via background service worker)
+  function pollClientConfig() {
+    try {
+      chrome.runtime.sendMessage({ type: 'get-ui-config' }, (resp) => {
+        if (chrome.runtime.lastError || !resp || !resp.ok || !resp.data) {
+          return;
+        }
+        const { portrait, landscape } = resp.data;
+        if (portrait && landscape) {
+          const changed = JSON.stringify(profiles) !== JSON.stringify({ portrait, landscape });
+          if (changed) {
+            profiles = { portrait, landscape };
+            saveProfiles();
+            applyScaleVars();
+          }
+        }
+      });
+    } catch {}
+  }
 
   const observer = new MutationObserver(() => scanAndCompact());
   observer.observe(document.documentElement, { childList: true, subtree: true });
-  window.addEventListener('resize', scanAndCompact);
+  window.addEventListener('resize', () => {
+    applyScaleVars();
+    scanAndCompact();
+  });
   setInterval(scanAndCompact, 1200);
+  setInterval(pollClientConfig, 350);
+  pollClientConfig();
   scanAndCompact();
 })();

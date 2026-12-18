@@ -18,6 +18,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     private readonly DebugFileLogger logger = new();
     private readonly DispatcherTimer timer = new();
     private readonly WindowActivator windowActivator = new();
+    private readonly LocalUiConfigServer uiConfigServer;
     private readonly ThreadSafeLogBuffer logBuffer;
     private readonly string sessionsRoot;
     private AppSettings settings;
@@ -64,6 +65,8 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         douyinController = CreateDouyinController();
         codexMonitor = CreateCodexMonitor();
         antigravityMonitor = CreateAntigravityMonitor();
+        uiConfigServer = new LocalUiConfigServer(() => settings, AddLog);
+        uiConfigServer.Start();
         timer.Tick += TimerOnTick;
 
         StartCommand = new RelayCommand(StartMonitoring, () => !IsMonitoring);
@@ -84,7 +87,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         DouyinClearScreenCommand = new RelayCommand(() => _ = douyinController.SendDouyinClearScreenAsync());
         DouyinShrinkUiCommand = new RelayCommand(() => _ = douyinController.SendDouyinShrinkUiAsync());
         DouyinEnlargeUiCommand = new RelayCommand(() => _ = douyinController.SendDouyinEnlargeUiAsync());
-        DouyinResetUiCommand = new RelayCommand(() => _ = douyinController.SendDouyinResetUiAsync());
+        DouyinResetUiCommand = new RelayCommand(ResetCurrentOrientationUiProfile);
         DouyinShrinkCtrlBarCommand = new RelayCommand(() => _ = douyinController.SendDouyinShrinkCtrlBarAsync());
         DouyinEnlargeCtrlBarCommand = new RelayCommand(() => _ = douyinController.SendDouyinEnlargeCtrlBarAsync());
         InstallAntigravityHookCommand = new RelayCommand(InstallAntigravityHook);
@@ -196,6 +199,88 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     public string DouyinSizeLabel => $"{DouyinTargetWidth} × {DouyinTargetHeight}（{DouyinAspectWidth}:{DouyinAspectHeight}）";
+
+    public bool IsLandscapeMode => DouyinAspectWidth > DouyinAspectHeight;
+
+    public string CurrentUiProfileTitle => IsLandscapeMode ? "当前调节：16:9 横屏界面" : "当前调节：9:16 竖屏界面";
+
+    private DouyinUiProfile ActiveUiProfile => IsLandscapeMode ? settings.LandscapeUi : settings.PortraitUi;
+
+    public int ActiveRightScalePercent
+    {
+        get => (int)Math.Round(ActiveUiProfile.RightScale * 100);
+        set
+        {
+            var clamped = Math.Clamp(value, 25, 120);
+            var scaled = Math.Round(clamped / 100.0, 2);
+            if (Math.Abs(ActiveUiProfile.RightScale - scaled) > 0.001)
+            {
+                ActiveUiProfile.RightScale = scaled;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ActiveRightScaleLabel));
+                settingsStore.Save(settings);
+            }
+        }
+    }
+
+    public string ActiveRightScaleLabel => $"{ActiveRightScalePercent}%";
+
+    public int ActiveBottomScalePercent
+    {
+        get => (int)Math.Round(ActiveUiProfile.BottomScale * 100);
+        set
+        {
+            var clamped = Math.Clamp(value, 25, 120);
+            var scaled = Math.Round(clamped / 100.0, 2);
+            if (Math.Abs(ActiveUiProfile.BottomScale - scaled) > 0.001)
+            {
+                ActiveUiProfile.BottomScale = scaled;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ActiveBottomScaleLabel));
+                settingsStore.Save(settings);
+            }
+        }
+    }
+
+    public string ActiveBottomScaleLabel => $"{ActiveBottomScalePercent}%";
+
+    public int ActiveControlScalePercent
+    {
+        get => (int)Math.Round(ActiveUiProfile.ControlScale * 100);
+        set
+        {
+            var clamped = Math.Clamp(value, 30, 120);
+            var scaled = Math.Round(clamped / 100.0, 2);
+            if (Math.Abs(ActiveUiProfile.ControlScale - scaled) > 0.001)
+            {
+                ActiveUiProfile.ControlScale = scaled;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ActiveControlScaleLabel));
+                settingsStore.Save(settings);
+            }
+        }
+    }
+
+    public string ActiveControlScaleLabel => $"{ActiveControlScalePercent}%";
+
+    public int ActiveDanmuScalePercent
+    {
+        get => (int)Math.Round(ActiveUiProfile.DanmuScale * 100);
+        set
+        {
+            var clamped = Math.Clamp(value, 25, 120);
+            var scaled = Math.Round(clamped / 100.0, 2);
+            if (Math.Abs(ActiveUiProfile.DanmuScale - scaled) > 0.001)
+            {
+                ActiveUiProfile.DanmuScale = scaled;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ActiveDanmuScaleLabel));
+                settingsStore.Save(settings);
+            }
+        }
+    }
+
+    public string ActiveDanmuScaleLabel => $"{ActiveDanmuScalePercent}%";
 
     public int DouyinTargetHeight => DouyinAspectWidth <= 0
         ? DouyinTargetWidth
@@ -340,6 +425,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         timer.Stop();
+        uiConfigServer.Dispose();
     }
 
     private CodexActivityMonitor CreateCodexMonitor()
@@ -561,7 +647,38 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         DouyinAspectWidth = w;
         DouyinAspectHeight = h;
         DouyinTargetWidth = defaultWidth;
+        NotifyActiveUiProfileChanged();
         ApplyCurrentDouyinSize();
+    }
+
+    private void ResetCurrentOrientationUiProfile()
+    {
+        if (IsLandscapeMode)
+        {
+            settings.LandscapeUi = DouyinUiProfile.CreateDefaultLandscape();
+        }
+        else
+        {
+            settings.PortraitUi = DouyinUiProfile.CreateDefaultPortrait();
+        }
+
+        settingsStore.Save(settings);
+        NotifyActiveUiProfileChanged();
+        AddLog($"已重置{(IsLandscapeMode ? "16:9 横屏" : "9:16 竖屏")}界面缩放为默认值");
+    }
+
+    private void NotifyActiveUiProfileChanged()
+    {
+        OnPropertyChanged(nameof(IsLandscapeMode));
+        OnPropertyChanged(nameof(CurrentUiProfileTitle));
+        OnPropertyChanged(nameof(ActiveRightScalePercent));
+        OnPropertyChanged(nameof(ActiveRightScaleLabel));
+        OnPropertyChanged(nameof(ActiveBottomScalePercent));
+        OnPropertyChanged(nameof(ActiveBottomScaleLabel));
+        OnPropertyChanged(nameof(ActiveControlScalePercent));
+        OnPropertyChanged(nameof(ActiveControlScaleLabel));
+        OnPropertyChanged(nameof(ActiveDanmuScalePercent));
+        OnPropertyChanged(nameof(ActiveDanmuScaleLabel));
     }
 
     private void ApplyCurrentDouyinSize()
