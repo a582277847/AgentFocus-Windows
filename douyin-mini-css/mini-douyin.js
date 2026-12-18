@@ -2,20 +2,8 @@
   const MAX_MINI_WIDTH = 580;
   const STORAGE_KEY = 'dy_mini_ui_profiles_v2';
 
-  // DeepSeek-inspired chubby little blue whale ("小肥鱼") favicon
-  const DEEPSEEK_WHALE_SVG =
-    'data:image/svg+xml,' +
-    encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">` +
-      `<rect x="2" y="2" width="60" height="60" rx="16" fill="#EEF2FF"/>` +
-      `<path d="M52 24c4-4 8-3 8 1 0 3-3 5-6 6 3 1 5 4 4 7-1 3-5 3-8 0-3 7-11 12-21 12-12 0-21-7-21-17 0-10 8-18 20-18 10 0 18 5 22 12l2-3z" fill="#4D6BFE"/>` +
-      `<path d="M12 37c4 6 12 10 21 9 6-1 11-4 14-8-5 2-11 3-17 2-7-1-13-2-18-3z" fill="#A5B4FC" opacity="0.55"/>` +
-      `<path d="M28 38c3 5 9 6 12 2-3 1-7 0-12-2z" fill="#3B55E6"/>` +
-      `<circle cx="21" cy="29" r="3.4" fill="#FFFFFF"/>` +
-      `<circle cx="20.4" cy="29" r="1.7" fill="#0F172A"/>` +
-      `<path d="M12 35c2 2 5 2.5 8 1.5" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>` +
-      `</svg>`
-    );
+  // Chibi blue-haired whale-ear maid girl ("小肥鱼") favicon loaded from extension package
+  const XIAOFEIYU_ICON_URL = chrome.runtime.getURL('xiaofeiyu-icon.png');
 
   let customTitle = '带薪思考 · 灵感缓存区';
   let pureVideoMode = false;
@@ -50,8 +38,8 @@
       document.querySelectorAll('link[rel*="icon"]').forEach(el => el.remove());
       const link = document.createElement('link');
       link.rel = 'icon';
-      link.type = 'image/svg+xml';
-      link.href = DEEPSEEK_WHALE_SVG;
+      link.type = 'image/png';
+      link.href = XIAOFEIYU_ICON_URL;
       link.setAttribute('data-dy-mini-icon', '1');
       (document.head || document.documentElement).appendChild(link);
     }

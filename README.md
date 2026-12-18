@@ -2,6 +2,9 @@
 
 > 基于开源项目 [Xhuiz/CodexFocus-Windows](https://github.com/Xhuiz/CodexFocus-Windows) 与原版 [GeniusMarker/CodexFocus](https://github.com/GeniusMarker/CodexFocus) 深度改造，新增 **Google Antigravity（反重力）** 与 **GPT / Codex Desktop** 双引擎支持、低内存 Edge 抖音小窗、不抢鼠标控制、标题栏悬浮置顶图钉及系统托盘常驻。
 
+> [!IMPORTANT]
+> **测试范围说明**：作者目前**仅实测了 Google Antigravity（反重力）+ Edge 抖音小窗**的完整联动流程；GPT / Codex 桌面端、抖音桌面客户端以及其他 Windows 版本/环境**均未做完整测试**，如遇到兼容问题欢迎提 Issue 或 PR。
+
 ## 核心功能
 
 - **双 AI 引擎自动监听（谁干完切回谁）**
@@ -23,8 +26,11 @@
 ## 快速开始
 
 ### 方式一：直接下载 Release（推荐）
-1. 前往 [Releases](https://github.com/a582277847/AgentFocus-Windows/releases) 下载 `AgentFocus-Windows-v1.0.0-win-x64.zip` 并解压（需系统已安装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)）；
-2. 双击运行 `CodexFocus.Windows.exe`；
+1. 前往 [Releases](https://github.com/a582277847/AgentFocus-Windows/releases) 下载：
+   - **单文件直接运行版**：`AgentFocus-Windows-v2.2.0-win-x64.exe`（下载即用，无需解压）；
+   - **完整压缩包**：`AgentFocus-Windows-v2.2.0-win-x64.zip`（含单文件 `.exe` + `douyin-mini-css` 抖音小窗精简扩展）。
+   - *(需系统已安装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0))*
+2. 双击运行 `.exe`；
 3. 首次启动会自动配置反重力 Hook（在反重力中开启新对话或重启后立即生效）；
 4. 点击 **「打开低内存抖音小窗 (Edge)」**（或在下拉框手动绑定已打开的抖音窗口）即可开始使用。
 
