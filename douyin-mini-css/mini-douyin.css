@@ -102,4 +102,10 @@
     object-fit: contain !important;
     object-position: center center !important;
   }
+
+  [data-dy-mini-right="1"] {
+    bottom: 36px !important;
+    top: auto !important;
+    transform-origin: right bottom !important;
+  }
 }

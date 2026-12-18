@@ -39,7 +39,11 @@
 
   function applyScaleVars() {
     const root = document.documentElement.style;
-    root.setProperty('--dy-mini-right-scale', String(rightScale));
+    const heightLimitedRight = window.innerHeight < 420
+      ? Math.max(0.28, +((window.innerHeight - 54) / 540).toFixed(2))
+      : rightScale;
+    const effectiveRight = Math.min(rightScale, heightLimitedRight);
+    root.setProperty('--dy-mini-right-scale', String(effectiveRight));
     root.setProperty('--dy-mini-bottom-scale', String(bottomScale));
     root.setProperty('--dy-mini-danmu-scale', String(danmuScale));
   }
