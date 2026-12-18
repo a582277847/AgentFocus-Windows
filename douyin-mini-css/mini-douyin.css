@@ -1,0 +1,27 @@
+/* Base styles for Douyin Mini Compact UI (applied via data attributes by mini-douyin.js) */
+[data-dy-mini-right="1"] {
+  transform: scale(var(--dy-mini-right-scale, 0.62)) !important;
+  transform-origin: right bottom !important;
+  opacity: 0.78 !important;
+  transition: opacity 0.15s ease, transform 0.15s ease !important;
+}
+
+[data-dy-mini-right="1"]:hover {
+  opacity: 1 !important;
+}
+
+[data-dy-mini-bottom="1"] {
+  transform: scale(var(--dy-mini-bottom-scale, 0.68)) !important;
+  transform-origin: left bottom !important;
+  opacity: 0.82 !important;
+  transition: opacity 0.15s ease, transform 0.15s ease !important;
+}
+
+[data-dy-mini-bottom="1"]:hover {
+  opacity: 1 !important;
+}
+
+[data-dy-mini-controls="1"] {
+  transform: scale(var(--dy-mini-ctrl-scale, 0.82)) !important;
+  transform-origin: center bottom !important;
+}

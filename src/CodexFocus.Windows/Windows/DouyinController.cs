@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.IO;
 using CodexFocus.Core.Monitoring;
 using CodexFocus.Core.Settings;
 
@@ -6,10 +8,14 @@ namespace CodexFocus.Windows.Windows;
 public sealed class DouyinController : ICodexFocusActions
 {
     private readonly WindowActivator windowActivator;
+    private readonly WindowsMediaController mediaController = new();
     private readonly AppSettings settings;
     private readonly Action<string> log;
-    private bool pausedByApp = true;
+    private bool pausedByApp;
     private int actionId;
+    private int lastObservedDouyinWidth;
+    private int lastObservedDouyinHeight;
+    private IntPtr pinnedDouyinHandle = IntPtr.Zero;
 
     public DouyinController(WindowActivator windowActivator, AppSettings settings, Action<string>? log = null)
     {
@@ -18,22 +24,76 @@ public sealed class DouyinController : ICodexFocusActions
         this.log = log ?? (_ => { });
     }
 
+    public IntPtr PinnedDouyinHandle => pinnedDouyinHandle;
+
+    public void PinDouyinWindow(WindowMatch? match)
+    {
+        if (match is null)
+        {
+            pinnedDouyinHandle = IntPtr.Zero;
+            return;
+        }
+
+        pinnedDouyinHandle = match.Handle;
+        lastObservedDouyinWidth = match.Right - match.Left;
+        lastObservedDouyinHeight = match.Bottom - match.Top;
+        log($"已绑定抖音窗口：{match.Description}");
+    }
+
+    public WindowMatch? FindDouyinWindow()
+    {
+        if (pinnedDouyinHandle != IntPtr.Zero)
+        {
+            var pinned = windowActivator.FindByHandle(pinnedDouyinHandle);
+            if (pinned is not null)
+            {
+                return pinned;
+            }
+
+            pinnedDouyinHandle = IntPtr.Zero;
+        }
+
+        return windowActivator.FindFirst(settings.DouyinWindowKeywords, allowTitleMatch: true);
+    }
+
     public async Task ResumeDouyinAsync(CancellationToken cancellationToken)
     {
         var currentActionId = Interlocked.Increment(ref actionId);
-        var douyin = windowActivator.FindFirst(settings.DouyinWindowKeywords);
+        var douyin = FindDouyinWindow();
         if (douyin is null)
         {
-            log("未找到抖音窗口");
+            log("未找到抖音窗口（可点击“打开低内存抖音小窗”）");
             return;
         }
 
         log($"激活抖音：{douyin.Description}");
-        windowActivator.Activate(douyin);
+        windowActivator.Activate(douyin, settings.DouyinAlwaysOnTop);
 
-        if (!pausedByApp)
+        var playbackState = await mediaController.GetDouyinPlaybackStateAsync().ConfigureAwait(false);
+        if (currentActionId != actionId)
         {
-            log("抖音不是由本应用暂停，跳过继续播放点击");
+            return;
+        }
+
+        if (playbackState == MediaPlaybackCheck.Playing)
+        {
+            pausedByApp = false;
+            log("检测到抖音已在播放中，保持播放（不会误暂停）");
+            return;
+        }
+
+        if (playbackState == MediaPlaybackCheck.Paused)
+        {
+            if (await mediaController.TryPlayDouyinAsync().ConfigureAwait(false))
+            {
+                pausedByApp = false;
+                log("已通过系统媒体控制恢复抖音播放");
+                return;
+            }
+        }
+        else if (!pausedByApp)
+        {
+            log("未检测到暂停状态且非本应用暂停，跳过空格触发");
             return;
         }
 
@@ -43,55 +103,91 @@ public sealed class DouyinController : ICodexFocusActions
             return;
         }
 
-        if (windowActivator.ClickCenter(douyin))
+        if (windowActivator.SendSpaceKey())
         {
             pausedByApp = false;
-            log("已点击抖音窗口中心继续播放");
+            log("已发送空格键继续播放（不移动鼠标）");
         }
         else
         {
-            log("点击抖音窗口中心失败");
+            log("发送空格键继续播放失败");
         }
     }
 
-    public async Task PauseDouyinAndReturnToCodexAsync(CancellationToken cancellationToken)
+    public Task PauseDouyinAndReturnToCodexAsync(CancellationToken cancellationToken)
+    {
+        return PauseDouyinAndReturnAsync(AgentTarget.Codex, cancellationToken);
+    }
+
+    public async Task PauseDouyinAndReturnAsync(AgentTarget target, CancellationToken cancellationToken)
     {
         var currentActionId = Interlocked.Increment(ref actionId);
-        var douyin = windowActivator.FindFirst(settings.DouyinWindowKeywords);
+        var douyin = FindDouyinWindow();
         if (douyin is null)
         {
             log("未找到抖音窗口，跳过暂停");
-            ActivateCodex();
+            ActivateAgent(target);
             return;
         }
 
+        var playbackState = await mediaController.GetDouyinPlaybackStateAsync().ConfigureAwait(false);
+        if (currentActionId != actionId)
+        {
+            return;
+        }
+
+        if (playbackState == MediaPlaybackCheck.Paused)
+        {
+            pausedByApp = true;
+            log("检测到抖音已暂停，直接切回 AI");
+            ActivateAgent(target);
+            return;
+        }
+
+        if (playbackState == MediaPlaybackCheck.Playing)
+        {
+            if (await mediaController.TryPauseDouyinAsync().ConfigureAwait(false))
+            {
+                pausedByApp = true;
+                log("已通过系统媒体控制暂停抖音");
+                await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(settings.ReturnDelayMilliseconds, 80)), cancellationToken).ConfigureAwait(false);
+                if (currentActionId == actionId)
+                {
+                    ActivateAgent(target);
+                }
+
+                return;
+            }
+        }
+
         log($"激活抖音准备暂停：{douyin.Description}");
-        windowActivator.Activate(douyin);
+        windowActivator.Activate(douyin, settings.DouyinAlwaysOnTop);
 
         if (!pausedByApp)
         {
             await Task.Delay(TimeSpan.FromMilliseconds(settings.ActivationDelayMilliseconds), cancellationToken).ConfigureAwait(false);
-            if (currentActionId == actionId && windowActivator.ClickCenter(douyin))
+            if (currentActionId == actionId && windowActivator.SendSpaceKey())
             {
                 pausedByApp = true;
-                log("已点击抖音窗口中心暂停播放");
+                log("已发送空格键暂停播放（不移动鼠标）");
             }
         }
         else
         {
-            log("抖音已由本应用暂停，跳过重复点击");
+            log("抖音已由本应用暂停，跳过重复触发");
         }
 
-        await Task.Delay(TimeSpan.FromMilliseconds(settings.ReturnDelayMilliseconds), cancellationToken).ConfigureAwait(false);
+        var returnDelay = Math.Max(settings.ReturnDelayMilliseconds, 150);
+        await Task.Delay(TimeSpan.FromMilliseconds(returnDelay), cancellationToken).ConfigureAwait(false);
         if (currentActionId == actionId)
         {
-            ActivateCodex();
+            ActivateAgent(target);
         }
     }
 
     public bool ActivateDouyinForTest()
     {
-        var douyin = windowActivator.FindFirst(settings.DouyinWindowKeywords);
+        var douyin = FindDouyinWindow();
         if (douyin is null)
         {
             log("测试失败：未找到抖音窗口");
@@ -105,20 +201,236 @@ public sealed class DouyinController : ICodexFocusActions
 
     public bool ActivateCodexForTest()
     {
-        return ActivateCodex();
+        return ActivateAgent(AgentTarget.Codex);
     }
 
-    private bool ActivateCodex()
+    public bool ActivateAntigravityForTest()
     {
-        var codex = windowActivator.FindFirst(settings.CodexWindowKeywords);
-        if (codex is null)
+        return ActivateAgent(AgentTarget.Antigravity);
+    }
+
+    public async Task SendDouyinClearScreenAsync()
+    {
+        await SendDouyinShortcutAsync(NativeMethods.VkJ, withAlt: false, "清屏 (J)").ConfigureAwait(false);
+    }
+
+    public async Task SendDouyinShrinkUiAsync()
+    {
+        await SendDouyinShortcutAsync(NativeMethods.VkOemMinus, withAlt: true, "界面缩小 (Alt+-)").ConfigureAwait(false);
+    }
+
+    public async Task SendDouyinEnlargeUiAsync()
+    {
+        await SendDouyinShortcutAsync(NativeMethods.VkOemPlus, withAlt: true, "界面放大 (Alt+=)").ConfigureAwait(false);
+    }
+
+    public async Task SendDouyinResetUiAsync()
+    {
+        await SendDouyinShortcutAsync(NativeMethods.Vk0, withAlt: true, "重置界面缩放 (Alt+0)").ConfigureAwait(false);
+    }
+
+    private async Task SendDouyinShortcutAsync(ushort vk, bool withAlt, string label)
+    {
+        var douyin = FindDouyinWindow();
+        if (douyin is null)
         {
-            log("未找到 Codex 窗口");
+            log($"操作失败：未找到抖音窗口（{label}）");
+            return;
+        }
+
+        windowActivator.Activate(douyin);
+        await Task.Delay(90).ConfigureAwait(false);
+        var ok = windowActivator.SendKey(vk, withAlt);
+        log(ok ? $"已向抖音发送：{label}" : $"发送失败：{label}");
+    }
+
+    public bool SetDouyinTopmost(bool topmost)
+    {
+        var handle = pinnedDouyinHandle != IntPtr.Zero
+            ? pinnedDouyinHandle
+            : FindDouyinWindow()?.Handle ?? IntPtr.Zero;
+        if (handle == IntPtr.Zero)
+        {
+            log("未找到抖音窗口，无法切换置顶");
             return false;
         }
 
-        var activated = windowActivator.Activate(codex);
-        log(activated ? $"已切回 Codex：{codex.Description}" : "切回 Codex 失败");
+        var ok = windowActivator.SetTopmost(handle, topmost);
+        log(ok ? $"已{(topmost ? "开启" : "取消")}抖音小窗置顶" : "切换抖音小窗置顶失败");
+        return ok;
+    }
+
+    public bool ApplyDouyinWindowSize(int width, int height, bool topmost)
+    {
+        var douyin = FindDouyinWindow();
+        if (douyin is null)
+        {
+            log("未找到抖音窗口，无法调整大小");
+            return false;
+        }
+
+        var ok = windowActivator.ResizeWindow(douyin, width, height, topmost);
+        if (ok)
+        {
+            lastObservedDouyinWidth = width;
+            lastObservedDouyinHeight = height;
+            log($"已调整抖音窗口为 {width}x{height}（置顶：{(topmost ? "开" : "关")}）");
+        }
+        else
+        {
+            log("调整抖音窗口大小失败");
+        }
+
+        return ok;
+    }
+
+    public void SyncDouyinAspectRatioIfResized()
+    {
+        if (!settings.DouyinAspectRatioLocked || settings.DouyinAspectWidth <= 0 || settings.DouyinAspectHeight <= 0)
+        {
+            return;
+        }
+
+        // Only enforce proportional lock on an explicitly bound mini-window (launched via "打开低内存抖音小窗" or manually bound),
+        // never on an unbound regular browser window.
+        if (pinnedDouyinHandle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var douyin = windowActivator.FindByHandle(pinnedDouyinHandle);
+        if (douyin is null || NativeMethods.IsIconic(douyin.Handle) || NativeMethods.IsZoomed(douyin.Handle))
+        {
+            return;
+        }
+
+        // Skip regular multi-tab browser windows (app-mode Edge windows don't have "Microsoft Edge" in their title).
+        if (douyin.Title.Contains("Microsoft", StringComparison.OrdinalIgnoreCase) &&
+            douyin.Title.Contains("Edge", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var currentW = douyin.Right - douyin.Left;
+        var currentH = douyin.Bottom - douyin.Top;
+        if (currentW <= 0 || currentH <= 0)
+        {
+            return;
+        }
+
+        if (lastObservedDouyinWidth == 0 || lastObservedDouyinHeight == 0)
+        {
+            lastObservedDouyinWidth = currentW;
+            lastObservedDouyinHeight = currentH;
+            return;
+        }
+
+        if (Math.Abs(currentW - lastObservedDouyinWidth) <= 2 && Math.Abs(currentH - lastObservedDouyinHeight) <= 2)
+        {
+            return;
+        }
+
+        var ratio = (double)settings.DouyinAspectWidth / settings.DouyinAspectHeight;
+        var deltaW = Math.Abs(currentW - lastObservedDouyinWidth);
+        var deltaH = Math.Abs(currentH - lastObservedDouyinHeight);
+
+        int targetW;
+        int targetH;
+        if (deltaW >= deltaH)
+        {
+            targetW = Math.Clamp(currentW, 220, 1400);
+            targetH = (int)Math.Round(targetW / ratio);
+        }
+        else
+        {
+            targetH = Math.Clamp(currentH, 220, 1600);
+            targetW = (int)Math.Round(targetH * ratio);
+        }
+
+        if (Math.Abs(targetW - currentW) > 4 || Math.Abs(targetH - currentH) > 4)
+        {
+            if (windowActivator.ResizeWindow(douyin, targetW, targetH, settings.DouyinAlwaysOnTop))
+            {
+                lastObservedDouyinWidth = targetW;
+                lastObservedDouyinHeight = targetH;
+                return;
+            }
+        }
+
+        lastObservedDouyinWidth = currentW;
+        lastObservedDouyinHeight = currentH;
+    }
+
+    public bool LaunchMiniDouyin()
+    {
+        var width = settings.DouyinTargetWidth;
+        var height = settings.DouyinTargetHeight;
+        var existingHandles = windowActivator.EnumerateWindows()
+            .Select(w => w.Handle)
+            .ToHashSet();
+
+        var edgePaths = new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft", "Edge", "Application", "msedge.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft", "Edge", "Application", "msedge.exe")
+        };
+
+        var browserPath = edgePaths.FirstOrDefault(File.Exists) ?? "msedge.exe";
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = browserPath,
+                Arguments = $"--app=https://www.douyin.com --window-size={width},{height}",
+                UseShellExecute = true
+            });
+            log($"已启动低内存 Edge 抖音小窗（{width}x{height}），正在自动绑定窗口...");
+            _ = AutoBindNewDouyinWindowAsync(existingHandles, width, height);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            log($"启动抖音小窗失败：{ex.Message}");
+            return false;
+        }
+    }
+
+    private async Task AutoBindNewDouyinWindowAsync(HashSet<IntPtr> existingHandles, int width, int height)
+    {
+        for (var i = 0; i < 30; i++)
+        {
+            await Task.Delay(250).ConfigureAwait(false);
+            var candidate = windowActivator.EnumerateWindows()
+                .FirstOrDefault(w => !existingHandles.Contains(w.Handle) &&
+                                     w.ProcessId != Environment.ProcessId &&
+                                     w.Area > 10_000 &&
+                                     (string.Equals(w.ProcessName, "msedge", StringComparison.OrdinalIgnoreCase) ||
+                                      w.Title.Contains("抖音", StringComparison.OrdinalIgnoreCase)));
+            if (candidate is not null)
+            {
+                PinDouyinWindow(candidate);
+                windowActivator.ResizeWindow(candidate, width, height, settings.DouyinAlwaysOnTop);
+                return;
+            }
+        }
+    }
+
+    private bool ActivateAgent(AgentTarget target)
+    {
+        var keywords = target == AgentTarget.Antigravity
+            ? settings.AntigravityWindowKeywords
+            : settings.CodexWindowKeywords;
+        var name = target.DisplayName();
+
+        var match = windowActivator.FindFirst(keywords, allowTitleMatch: false);
+        if (match is null)
+        {
+            log($"未找到 {name} 窗口");
+            return false;
+        }
+
+        var activated = windowActivator.Activate(match);
+        log(activated ? $"已切回 {name}：{match.Description}" : $"切回 {name} 失败");
         return activated;
     }
 }

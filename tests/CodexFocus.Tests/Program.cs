@@ -25,6 +25,9 @@ var tests = new (string Name, Action Body)[]
     ("Window matcher ignores current application process", WindowMatcherTests.IgnoresCurrentApplicationProcess),
     ("Window matcher rejects process names that only contain keyword", WindowMatcherTests.RejectsProcessNamesThatOnlyContainKeyword),
     ("Log buffer dispatches background writes", ThreadSafeLogBufferTests.DispatchesBackgroundWrites),
+    ("Antigravity event reader handles multi-invocation turn", AntigravityAndMiniDouyinTests.AntigravityEventReaderHandlesMultiInvocationTurn),
+    ("Window matcher matches Edge Douyin by title when allowed", AntigravityAndMiniDouyinTests.WindowMatcherMatchesEdgeDouyinByTitleWhenAllowed),
+    ("Settings defaults include Antigravity, ChatGPT, and 9:16 ratio", AntigravityAndMiniDouyinTests.AppSettingsDefaultsIncludeAntigravityChatGptAndAspectRatio),
 };
 
 var failed = 0;

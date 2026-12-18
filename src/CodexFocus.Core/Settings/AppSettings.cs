@@ -18,6 +18,26 @@ public sealed class AppSettings
 
     public List<string> CodexWindowKeywords { get; set; } = [];
 
+    public List<string> AntigravityWindowKeywords { get; set; } = [];
+
+    public bool MonitorCodex { get; set; } = true;
+
+    public bool MonitorAntigravity { get; set; } = true;
+
+    public bool DouyinAspectRatioLocked { get; set; } = true;
+
+    public int DouyinAspectWidth { get; set; } = 9;
+
+    public int DouyinAspectHeight { get; set; } = 16;
+
+    public int DouyinTargetWidth { get; set; } = 360;
+
+    public bool DouyinAlwaysOnTop { get; set; }
+
+    public int DouyinTargetHeight => DouyinAspectWidth <= 0
+        ? DouyinTargetWidth
+        : (int)Math.Round(DouyinTargetWidth * (double)DouyinAspectHeight / DouyinAspectWidth);
+
     public static AppSettings CreateDefault()
     {
         return new AppSettings
@@ -28,8 +48,16 @@ public sealed class AppSettings
             TaskSwitchDelaySeconds = 3,
             AutoStartMonitoring = true,
             StartWithWindows = false,
+            MonitorCodex = true,
+            MonitorAntigravity = true,
+            DouyinAspectRatioLocked = true,
+            DouyinAspectWidth = 9,
+            DouyinAspectHeight = 16,
+            DouyinTargetWidth = 360,
+            DouyinAlwaysOnTop = false,
             DouyinWindowKeywords = ["抖音", "Douyin", "TikTok", "douyin"],
-            CodexWindowKeywords = ["Codex"]
+            CodexWindowKeywords = ["ChatGPT", "Codex"],
+            AntigravityWindowKeywords = ["Antigravity"]
         };
     }
 
@@ -39,6 +67,9 @@ public sealed class AppSettings
         ActivationDelayMilliseconds = ActivationDelayMilliseconds <= 0 ? 100 : Math.Clamp(ActivationDelayMilliseconds, 50, 2_000);
         ReturnDelayMilliseconds = ReturnDelayMilliseconds < 0 ? 0 : Math.Clamp(ReturnDelayMilliseconds, 0, 2_000);
         TaskSwitchDelaySeconds = TaskSwitchDelaySeconds < 0 ? 3 : Math.Clamp(TaskSwitchDelaySeconds, 0, 60);
+        DouyinAspectWidth = DouyinAspectWidth <= 0 ? 9 : Math.Clamp(DouyinAspectWidth, 1, 32);
+        DouyinAspectHeight = DouyinAspectHeight <= 0 ? 16 : Math.Clamp(DouyinAspectHeight, 1, 32);
+        DouyinTargetWidth = DouyinTargetWidth <= 0 ? 360 : Math.Clamp(DouyinTargetWidth, 220, 1_200);
 
         if (DouyinWindowKeywords.Count == 0)
         {
@@ -47,7 +78,12 @@ public sealed class AppSettings
 
         if (CodexWindowKeywords.Count == 0)
         {
-            CodexWindowKeywords = ["Codex"];
+            CodexWindowKeywords = ["ChatGPT", "Codex"];
+        }
+
+        if (AntigravityWindowKeywords.Count == 0)
+        {
+            AntigravityWindowKeywords = ["Antigravity"];
         }
     }
 }

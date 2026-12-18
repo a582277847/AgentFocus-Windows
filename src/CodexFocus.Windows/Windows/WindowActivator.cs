@@ -26,17 +26,268 @@ public sealed class WindowActivator
 {
     public WindowMatch? FindFirst(IReadOnlyList<string> processNames)
     {
-        return WindowMatcher.SelectBest(EnumerateWindows(), processNames, Environment.ProcessId);
+        return FindFirst(processNames, allowTitleMatch: false);
     }
 
-    public bool Activate(WindowMatch match)
+    public WindowMatch? FindFirst(IReadOnlyList<string> keywords, bool allowTitleMatch)
     {
+        return WindowMatcher.SelectBest(EnumerateWindows(), keywords, Environment.ProcessId, allowTitleMatch);
+    }
+
+    public WindowMatch? FindByHandle(IntPtr handle)
+    {
+        if (handle == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        return TryCreateWindowMatch(handle);
+    }
+
+    public IReadOnlyList<WindowMatch> EnumerateSelectableWindows()
+    {
+        var currentPid = Environment.ProcessId;
+        return EnumerateWindows()
+            .Where(w => w.ProcessId != currentPid && !string.IsNullOrWhiteSpace(w.Title) && w.Area > 10_000)
+            .OrderByDescending(w => w.Title.Contains("抖音", StringComparison.OrdinalIgnoreCase) ||
+                                    w.Title.Contains("Douyin", StringComparison.OrdinalIgnoreCase) ||
+                                    string.Equals(w.ProcessName, "msedge", StringComparison.OrdinalIgnoreCase))
+            .ThenBy(w => w.ProcessName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(w => w.Title, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    public bool Activate(WindowMatch match, bool keepTopmost = false)
+    {
+        var target = match.Handle;
+        if (NativeMethods.IsIconic(target))
+        {
+            NativeMethods.ShowWindow(target, NativeMethods.SwRestore);
+        }
+        else
+        {
+            NativeMethods.ShowWindow(target, NativeMethods.SwShow);
+        }
+
+        if (NativeMethods.GetForegroundWindow() == target)
+        {
+            if (keepTopmost)
+            {
+                SetTopmost(target, true);
+            }
+
+            return true;
+        }
+
+        // Send a silent Alt key tap to satisfy Windows foreground lock restrictions
+        // when CodexFocus.Windows is running in the background.
+        SendAltKeyTap();
+
+        var foreground = NativeMethods.GetForegroundWindow();
+        var foregroundThread = foreground != IntPtr.Zero
+            ? NativeMethods.GetWindowThreadProcessId(foreground, out _)
+            : 0u;
+        var targetThread = NativeMethods.GetWindowThreadProcessId(target, out _);
+        var currentThread = NativeMethods.GetCurrentThreadId();
+
+        var attachedForeground = false;
+        var attachedTarget = false;
+        try
+        {
+            if (foregroundThread != 0 && foregroundThread != currentThread)
+            {
+                attachedForeground = NativeMethods.AttachThreadInput(currentThread, foregroundThread, true);
+            }
+
+            if (targetThread != 0 && targetThread != currentThread && targetThread != foregroundThread)
+            {
+                attachedTarget = NativeMethods.AttachThreadInput(currentThread, targetThread, true);
+            }
+
+            NativeMethods.BringWindowToTop(target);
+            NativeMethods.SetForegroundWindow(target);
+        }
+        finally
+        {
+            if (attachedTarget)
+            {
+                NativeMethods.AttachThreadInput(currentThread, targetThread, false);
+            }
+
+            if (attachedForeground)
+            {
+                NativeMethods.AttachThreadInput(currentThread, foregroundThread, false);
+            }
+        }
+
+        if (NativeMethods.GetForegroundWindow() == target)
+        {
+            if (keepTopmost)
+            {
+                SetTopmost(target, true);
+            }
+
+            return true;
+        }
+
+        // Final fallback: briefly pulse HWND_TOPMOST to force Z-order above current window
+        NativeMethods.SetWindowPos(
+            target,
+            NativeMethods.HwndTopMost,
+            0,
+            0,
+            0,
+            0,
+            NativeMethods.SwpNoMove | NativeMethods.SwpNoSize | NativeMethods.SwpShowWindow);
+        if (!keepTopmost)
+        {
+            NativeMethods.SetWindowPos(
+                target,
+                NativeMethods.HwndNoTopMost,
+                0,
+                0,
+                0,
+                0,
+                NativeMethods.SwpNoMove | NativeMethods.SwpNoSize | NativeMethods.SwpShowWindow);
+        }
+
+        NativeMethods.BringWindowToTop(target);
+        return NativeMethods.SetForegroundWindow(target) || NativeMethods.GetForegroundWindow() == target;
+    }
+
+    public bool SetTopmost(IntPtr handle, bool topmost)
+    {
+        if (handle == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        var insertAfter = topmost ? NativeMethods.HwndTopMost : NativeMethods.HwndNoTopMost;
+        return NativeMethods.SetWindowPos(
+            handle,
+            insertAfter,
+            0,
+            0,
+            0,
+            0,
+            NativeMethods.SwpNoMove | NativeMethods.SwpNoSize | NativeMethods.SwpNoActivate | NativeMethods.SwpShowWindow);
+    }
+
+    private static void SendAltKeyTap()
+    {
+        var inputs = new[]
+        {
+            new NativeMethods.Input
+            {
+                Type = NativeMethods.InputKeyboard,
+                Union = new NativeMethods.InputUnion
+                {
+                    Keyboard = new NativeMethods.KeyboardInput
+                    {
+                        Vk = NativeMethods.VkMenu,
+                        Flags = NativeMethods.KeyEventExtendedKey
+                    }
+                }
+            },
+            new NativeMethods.Input
+            {
+                Type = NativeMethods.InputKeyboard,
+                Union = new NativeMethods.InputUnion
+                {
+                    Keyboard = new NativeMethods.KeyboardInput
+                    {
+                        Vk = NativeMethods.VkMenu,
+                        Flags = NativeMethods.KeyEventExtendedKey | NativeMethods.KeyEventKeyUp
+                    }
+                }
+            }
+        };
+
+        NativeMethods.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<NativeMethods.Input>());
+    }
+
+    public bool ResizeWindow(WindowMatch match, int width, int height, bool topmost)
+    {
+        if (width <= 0 || height <= 0)
+        {
+            return false;
+        }
+
         if (NativeMethods.IsIconic(match.Handle))
         {
             NativeMethods.ShowWindow(match.Handle, NativeMethods.SwRestore);
         }
 
-        return NativeMethods.SetForegroundWindow(match.Handle);
+        var insertAfter = topmost ? NativeMethods.HwndTopMost : NativeMethods.HwndNoTopMost;
+        return NativeMethods.SetWindowPos(
+            match.Handle,
+            insertAfter,
+            0,
+            0,
+            width,
+            height,
+            NativeMethods.SwpNoMove | NativeMethods.SwpNoActivate | NativeMethods.SwpShowWindow);
+    }
+
+    public bool SendSpaceKey()
+    {
+        return SendKey(NativeMethods.VkSpace, withAlt: false);
+    }
+
+    public bool SendKey(ushort vk, bool withAlt = false)
+    {
+        var list = new List<NativeMethods.Input>();
+        if (withAlt)
+        {
+            list.Add(new NativeMethods.Input
+            {
+                Type = NativeMethods.InputKeyboard,
+                Union = new NativeMethods.InputUnion
+                {
+                    Keyboard = new NativeMethods.KeyboardInput
+                    {
+                        Vk = NativeMethods.VkMenu,
+                        Flags = NativeMethods.KeyEventExtendedKey
+                    }
+                }
+            });
+        }
+
+        list.Add(new NativeMethods.Input
+        {
+            Type = NativeMethods.InputKeyboard,
+            Union = new NativeMethods.InputUnion
+            {
+                Keyboard = new NativeMethods.KeyboardInput { Vk = vk }
+            }
+        });
+        list.Add(new NativeMethods.Input
+        {
+            Type = NativeMethods.InputKeyboard,
+            Union = new NativeMethods.InputUnion
+            {
+                Keyboard = new NativeMethods.KeyboardInput { Vk = vk, Flags = NativeMethods.KeyEventKeyUp }
+            }
+        });
+
+        if (withAlt)
+        {
+            list.Add(new NativeMethods.Input
+            {
+                Type = NativeMethods.InputKeyboard,
+                Union = new NativeMethods.InputUnion
+                {
+                    Keyboard = new NativeMethods.KeyboardInput
+                    {
+                        Vk = NativeMethods.VkMenu,
+                        Flags = NativeMethods.KeyEventExtendedKey | NativeMethods.KeyEventKeyUp
+                    }
+                }
+            });
+        }
+
+        var inputs = list.ToArray();
+        return NativeMethods.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<NativeMethods.Input>()) == inputs.Length;
     }
 
     public bool ClickCenter(WindowMatch match)
@@ -56,12 +307,18 @@ public sealed class WindowActivator
             new NativeMethods.Input
             {
                 Type = NativeMethods.InputMouse,
-                Mouse = new NativeMethods.MouseInput { Flags = NativeMethods.MouseEventLeftDown }
+                Union = new NativeMethods.InputUnion
+                {
+                    Mouse = new NativeMethods.MouseInput { Flags = NativeMethods.MouseEventLeftDown }
+                }
             },
             new NativeMethods.Input
             {
                 Type = NativeMethods.InputMouse,
-                Mouse = new NativeMethods.MouseInput { Flags = NativeMethods.MouseEventLeftUp }
+                Union = new NativeMethods.InputUnion
+                {
+                    Mouse = new NativeMethods.MouseInput { Flags = NativeMethods.MouseEventLeftUp }
+                }
             }
         };
 
@@ -144,10 +401,38 @@ public static class WindowMatcher
 {
     public static WindowMatch? SelectBest(IEnumerable<WindowMatch> windows, IReadOnlyList<string> processNames, int currentProcessId)
     {
-        return windows
-            .Where(window => IsCandidate(window, processNames, currentProcessId))
+        return SelectBest(windows, processNames, currentProcessId, allowTitleMatch: false);
+    }
+
+    public static WindowMatch? SelectBest(
+        IEnumerable<WindowMatch> windows,
+        IReadOnlyList<string> keywords,
+        int currentProcessId,
+        bool allowTitleMatch)
+    {
+        var list = windows.ToList();
+        var exactProcessMatch = list
+            .Where(window => IsCandidate(window, keywords, currentProcessId))
             .OrderByDescending(window => window.Area)
             .FirstOrDefault();
+
+        if (exactProcessMatch is not null || !allowTitleMatch)
+        {
+            return exactProcessMatch;
+        }
+
+        return list
+            .Where(window => IsTitleCandidate(window, keywords, currentProcessId))
+            .OrderBy(window => IsRegularBrowserTitle(window.Title) ? 1 : 0)
+            .ThenByDescending(window => window.Area)
+            .FirstOrDefault();
+    }
+
+    private static bool IsRegularBrowserTitle(string title)
+    {
+        return (title.Contains("Microsoft", StringComparison.OrdinalIgnoreCase) &&
+                title.Contains("Edge", StringComparison.OrdinalIgnoreCase)) ||
+               title.Contains("Google Chrome", StringComparison.OrdinalIgnoreCase);
     }
 
     public static bool IsCandidate(WindowMatch window, IReadOnlyList<string> processNames, int currentProcessId)
@@ -165,6 +450,23 @@ public static class WindowMatcher
         return processNames
             .Where(processName => !string.IsNullOrWhiteSpace(processName))
             .Any(processName => ProcessNamesEqual(window.ProcessName, processName));
+    }
+
+    public static bool IsTitleCandidate(WindowMatch window, IReadOnlyList<string> keywords, int currentProcessId)
+    {
+        if (currentProcessId > 0 && window.ProcessId == currentProcessId)
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(window.Title))
+        {
+            return false;
+        }
+
+        return keywords
+            .Where(keyword => !string.IsNullOrWhiteSpace(keyword))
+            .Any(keyword => window.Title.Contains(keyword.Trim(), StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool ProcessNamesEqual(string actual, string expected)

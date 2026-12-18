@@ -14,25 +14,38 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
 {
     private readonly JsonSettingsStore settingsStore = new();
     private readonly StartupRegistryService startupRegistry = new();
+    private readonly AntigravityHookInstaller antigravityHookInstaller = new();
     private readonly DebugFileLogger logger = new();
     private readonly DispatcherTimer timer = new();
     private readonly WindowActivator windowActivator = new();
     private readonly ThreadSafeLogBuffer logBuffer;
     private readonly string sessionsRoot;
     private AppSettings settings;
-    private CodexActivityMonitor monitor;
+    private CodexActivityMonitor codexMonitor;
+    private CodexActivityMonitor antigravityMonitor;
     private DouyinController douyinController;
     private bool tickRunning;
     private string statusText = "初始化中";
+    private string antigravityWindowText = "未检测";
     private string codexWindowText = "未检测";
     private string douyinWindowText = "未检测";
+    private string antigravityHookStatusText = "未检测";
     private double pollIntervalSeconds;
     private int taskSwitchDelaySeconds;
     private bool autoStartMonitoring;
     private bool startWithWindows;
+    private bool monitorAntigravity;
+    private bool monitorCodex;
+    private bool douyinAspectRatioLocked;
+    private bool douyinAlwaysOnTop;
+    private int douyinTargetWidth;
+    private int douyinAspectWidth;
+    private int douyinAspectHeight;
     private string douyinKeywordsText = "";
     private string codexKeywordsText = "";
+    private string antigravityKeywordsText = "";
     private bool isMonitoring;
+    private WindowMatch? selectedDouyinWindow;
 
     public MainWindowViewModel()
     {
@@ -43,23 +56,40 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         settings = settingsStore.Load();
         startWithWindows = startupRegistry.IsEnabled() || settings.StartWithWindows;
         logBuffer = new ThreadSafeLogBuffer(
-            () => Application.Current?.Dispatcher.CheckAccess() ?? true,
-            action => Application.Current?.Dispatcher.BeginInvoke(action),
+            () => System.Windows.Application.Current?.Dispatcher.CheckAccess() ?? true,
+            action => System.Windows.Application.Current?.Dispatcher.BeginInvoke(action),
             logger.Write);
         ApplySettingsToProperties();
 
         douyinController = CreateDouyinController();
-        monitor = CreateMonitor();
+        codexMonitor = CreateCodexMonitor();
+        antigravityMonitor = CreateAntigravityMonitor();
         timer.Tick += TimerOnTick;
 
         StartCommand = new RelayCommand(StartMonitoring, () => !IsMonitoring);
         StopCommand = new RelayCommand(StopMonitoring, () => IsMonitoring);
         SaveSettingsCommand = new RelayCommand(SaveSettings);
-        RefreshWindowsCommand = new RelayCommand(RefreshWindowStatus);
+        RefreshWindowsCommand = new RelayCommand(() =>
+        {
+            RefreshWindowStatus();
+            RefreshSelectableWindows();
+        });
         TestDouyinCommand = new RelayCommand(() => douyinController.ActivateDouyinForTest());
         TestCodexCommand = new RelayCommand(() => douyinController.ActivateCodexForTest());
+        TestAntigravityCommand = new RelayCommand(() => douyinController.ActivateAntigravityForTest());
+        LaunchMiniDouyinCommand = new RelayCommand(() => douyinController.LaunchMiniDouyin());
+        ApplyDouyinSizeCommand = new RelayCommand(ApplyCurrentDouyinSize);
+        SetPortraitRatioCommand = new RelayCommand(() => SetAspectRatio(9, 16, 360));
+        SetLandscapeRatioCommand = new RelayCommand(() => SetAspectRatio(16, 9, 480));
+        DouyinClearScreenCommand = new RelayCommand(() => _ = douyinController.SendDouyinClearScreenAsync());
+        DouyinShrinkUiCommand = new RelayCommand(() => _ = douyinController.SendDouyinShrinkUiAsync());
+        DouyinEnlargeUiCommand = new RelayCommand(() => _ = douyinController.SendDouyinEnlargeUiAsync());
+        DouyinResetUiCommand = new RelayCommand(() => _ = douyinController.SendDouyinResetUiAsync());
+        InstallAntigravityHookCommand = new RelayCommand(InstallAntigravityHook);
 
         RefreshWindowStatus();
+        RefreshSelectableWindows();
+        RefreshHookStatus();
         StatusText = settings.AutoStartMonitoring ? "准备自动监听" : "已停止";
         if (settings.AutoStartMonitoring)
         {
@@ -67,7 +97,24 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    public IntPtr PinnedDouyinHandle => douyinController.PinnedDouyinHandle;
+
     public ObservableCollection<string> Logs => logBuffer.Entries;
+
+    public ObservableCollection<WindowMatch> AvailableWindows { get; } = [];
+
+    public WindowMatch? SelectedDouyinWindow
+    {
+        get => selectedDouyinWindow;
+        set
+        {
+            if (SetProperty(ref selectedDouyinWindow, value) && value is not null)
+            {
+                douyinController.PinDouyinWindow(value);
+                RefreshWindowStatus();
+            }
+        }
+    }
 
     public RelayCommand StartCommand { get; }
 
@@ -81,10 +128,36 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
 
     public RelayCommand TestCodexCommand { get; }
 
+    public RelayCommand TestAntigravityCommand { get; }
+
+    public RelayCommand LaunchMiniDouyinCommand { get; }
+
+    public RelayCommand ApplyDouyinSizeCommand { get; }
+
+    public RelayCommand SetPortraitRatioCommand { get; }
+
+    public RelayCommand SetLandscapeRatioCommand { get; }
+
+    public RelayCommand DouyinClearScreenCommand { get; }
+
+    public RelayCommand DouyinShrinkUiCommand { get; }
+
+    public RelayCommand DouyinEnlargeUiCommand { get; }
+
+    public RelayCommand DouyinResetUiCommand { get; }
+
+    public RelayCommand InstallAntigravityHookCommand { get; }
+
     public string StatusText
     {
         get => statusText;
         private set => SetProperty(ref statusText, value);
+    }
+
+    public string AntigravityWindowText
+    {
+        get => antigravityWindowText;
+        private set => SetProperty(ref antigravityWindowText, value);
     }
 
     public string CodexWindowText
@@ -98,6 +171,18 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         get => douyinWindowText;
         private set => SetProperty(ref douyinWindowText, value);
     }
+
+    public string AntigravityHookStatusText
+    {
+        get => antigravityHookStatusText;
+        private set => SetProperty(ref antigravityHookStatusText, value);
+    }
+
+    public string DouyinSizeLabel => $"{DouyinTargetWidth} × {DouyinTargetHeight}（{DouyinAspectWidth}:{DouyinAspectHeight}）";
+
+    public int DouyinTargetHeight => DouyinAspectWidth <= 0
+        ? DouyinTargetWidth
+        : (int)Math.Round(DouyinTargetWidth * (double)DouyinAspectHeight / DouyinAspectWidth);
 
     public double PollIntervalSeconds
     {
@@ -123,6 +208,87 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         set => SetProperty(ref startWithWindows, value);
     }
 
+    public bool MonitorAntigravity
+    {
+        get => monitorAntigravity;
+        set => SetProperty(ref monitorAntigravity, value);
+    }
+
+    public bool MonitorCodex
+    {
+        get => monitorCodex;
+        set => SetProperty(ref monitorCodex, value);
+    }
+
+    public bool DouyinAspectRatioLocked
+    {
+        get => douyinAspectRatioLocked;
+        set
+        {
+            if (SetProperty(ref douyinAspectRatioLocked, value))
+            {
+                settings.DouyinAspectRatioLocked = value;
+            }
+        }
+    }
+
+    public bool DouyinAlwaysOnTop
+    {
+        get => douyinAlwaysOnTop;
+        set
+        {
+            if (SetProperty(ref douyinAlwaysOnTop, value))
+            {
+                settings.DouyinAlwaysOnTop = value;
+                douyinController.SetDouyinTopmost(value);
+            }
+        }
+    }
+
+    public int DouyinTargetWidth
+    {
+        get => douyinTargetWidth;
+        set
+        {
+            var clamped = Math.Clamp(value, 220, 960);
+            if (SetProperty(ref douyinTargetWidth, clamped))
+            {
+                settings.DouyinTargetWidth = clamped;
+                OnPropertyChanged(nameof(DouyinTargetHeight));
+                OnPropertyChanged(nameof(DouyinSizeLabel));
+                ApplyCurrentDouyinSize();
+            }
+        }
+    }
+
+    public int DouyinAspectWidth
+    {
+        get => douyinAspectWidth;
+        set
+        {
+            if (SetProperty(ref douyinAspectWidth, Math.Clamp(value, 1, 32)))
+            {
+                settings.DouyinAspectWidth = douyinAspectWidth;
+                OnPropertyChanged(nameof(DouyinTargetHeight));
+                OnPropertyChanged(nameof(DouyinSizeLabel));
+            }
+        }
+    }
+
+    public int DouyinAspectHeight
+    {
+        get => douyinAspectHeight;
+        set
+        {
+            if (SetProperty(ref douyinAspectHeight, Math.Clamp(value, 1, 32)))
+            {
+                settings.DouyinAspectHeight = douyinAspectHeight;
+                OnPropertyChanged(nameof(DouyinTargetHeight));
+                OnPropertyChanged(nameof(DouyinSizeLabel));
+            }
+        }
+    }
+
     public string DouyinKeywordsText
     {
         get => douyinKeywordsText;
@@ -133,6 +299,12 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     {
         get => codexKeywordsText;
         set => SetProperty(ref codexKeywordsText, value);
+    }
+
+    public string AntigravityKeywordsText
+    {
+        get => antigravityKeywordsText;
+        set => SetProperty(ref antigravityKeywordsText, value);
     }
 
     public bool IsMonitoring
@@ -153,39 +325,79 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         timer.Stop();
     }
 
-    private CodexActivityMonitor CreateMonitor()
+    private CodexActivityMonitor CreateCodexMonitor()
     {
         var reader = new CodexTranscriptReader(sessionsRoot);
         return new CodexActivityMonitor(
             reader,
             douyinController,
             TimeSpan.FromSeconds(settings.TaskSwitchDelaySeconds),
-            () => DateTimeOffset.UtcNow);
+            () => DateTimeOffset.UtcNow,
+            AgentTarget.Codex);
+    }
+
+    private CodexActivityMonitor CreateAntigravityMonitor()
+    {
+        var reader = new AntigravityEventReader(antigravityHookInstaller.EventFilePath);
+        return new CodexActivityMonitor(
+            reader,
+            douyinController,
+            TimeSpan.FromSeconds(settings.TaskSwitchDelaySeconds),
+            () => DateTimeOffset.UtcNow,
+            AgentTarget.Antigravity);
     }
 
     private DouyinController CreateDouyinController()
     {
-        return new DouyinController(windowActivator, settings, AddLog);
+        var previousHandle = douyinController?.PinnedDouyinHandle ?? IntPtr.Zero;
+        var controller = new DouyinController(windowActivator, settings, AddLog);
+        if (previousHandle != IntPtr.Zero)
+        {
+            var match = windowActivator.FindByHandle(previousHandle);
+            if (match is not null)
+            {
+                controller.PinDouyinWindow(match);
+            }
+        }
+
+        return controller;
     }
 
     private void StartMonitoring()
     {
         SaveSettings();
-        monitor = CreateMonitor();
-        monitor.Start();
+        if (settings.MonitorAntigravity && !antigravityHookInstaller.IsInstalled())
+        {
+            InstallAntigravityHook();
+        }
+
+        codexMonitor = CreateCodexMonitor();
+        antigravityMonitor = CreateAntigravityMonitor();
+
+        if (settings.MonitorCodex)
+        {
+            codexMonitor.Start();
+        }
+
+        if (settings.MonitorAntigravity)
+        {
+            antigravityMonitor.Start();
+        }
+
         timer.Interval = TimeSpan.FromSeconds(settings.PollIntervalSeconds);
         timer.Start();
         IsMonitoring = true;
-        StatusText = monitor.StatusText;
-        AddLog("开始监听 Codex Desktop");
+        UpdateCombinedStatusText();
+        AddLog("开始监听：" + BuildActiveTargetsSummary());
     }
 
     private void StopMonitoring()
     {
         timer.Stop();
-        monitor.Stop();
+        codexMonitor.Stop();
+        antigravityMonitor.Stop();
         IsMonitoring = false;
-        StatusText = monitor.StatusText;
+        StatusText = "已停止";
         AddLog("停止监听");
     }
 
@@ -199,8 +411,18 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         tickRunning = true;
         try
         {
-            await monitor.TickAsync(CancellationToken.None);
-            StatusText = monitor.StatusText;
+            if (settings.MonitorAntigravity)
+            {
+                await antigravityMonitor.TickAsync(CancellationToken.None);
+            }
+
+            if (settings.MonitorCodex)
+            {
+                await codexMonitor.TickAsync(CancellationToken.None);
+            }
+
+            douyinController.SyncDouyinAspectRatioIfResized();
+            UpdateCombinedStatusText();
             RefreshWindowStatus();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -213,14 +435,55 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void UpdateCombinedStatusText()
+    {
+        if (settings.MonitorAntigravity && antigravityMonitor.State is FocusMonitorState.Busy or FocusMonitorState.WaitingApproval)
+        {
+            StatusText = antigravityMonitor.StatusText;
+            return;
+        }
+
+        if (settings.MonitorCodex && codexMonitor.State is FocusMonitorState.Busy or FocusMonitorState.WaitingApproval)
+        {
+            StatusText = codexMonitor.StatusText;
+            return;
+        }
+
+        StatusText = $"正在监听：{BuildActiveTargetsSummary()}";
+    }
+
+    private string BuildActiveTargetsSummary()
+    {
+        var active = new List<string>();
+        if (settings.MonitorAntigravity)
+        {
+            active.Add("反重力");
+        }
+
+        if (settings.MonitorCodex)
+        {
+            active.Add("GPT / Codex");
+        }
+
+        return active.Count == 0 ? "无（请至少勾选一个 AI）" : string.Join(" + ", active);
+    }
+
     private void SaveSettings()
     {
         settings.PollIntervalSeconds = PollIntervalSeconds;
         settings.TaskSwitchDelaySeconds = TaskSwitchDelaySeconds;
         settings.AutoStartMonitoring = AutoStartMonitoring;
         settings.StartWithWindows = StartWithWindows;
+        settings.MonitorAntigravity = MonitorAntigravity;
+        settings.MonitorCodex = MonitorCodex;
+        settings.DouyinAspectRatioLocked = DouyinAspectRatioLocked;
+        settings.DouyinAlwaysOnTop = DouyinAlwaysOnTop;
+        settings.DouyinTargetWidth = DouyinTargetWidth;
+        settings.DouyinAspectWidth = DouyinAspectWidth;
+        settings.DouyinAspectHeight = DouyinAspectHeight;
         settings.DouyinWindowKeywords = SplitKeywords(DouyinKeywordsText);
         settings.CodexWindowKeywords = SplitKeywords(CodexKeywordsText);
+        settings.AntigravityWindowKeywords = SplitKeywords(AntigravityKeywordsText);
         settings.Normalize();
         ApplySettingsToProperties();
         settingsStore.Save(settings);
@@ -231,10 +494,62 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
 
     private void RefreshWindowStatus()
     {
-        var codex = windowActivator.FindFirst(settings.CodexWindowKeywords);
-        var douyin = windowActivator.FindFirst(settings.DouyinWindowKeywords);
-        CodexWindowText = codex?.Description ?? "未找到 Codex 窗口";
-        DouyinWindowText = douyin?.Description ?? "未找到抖音窗口";
+        var antigravity = windowActivator.FindFirst(settings.AntigravityWindowKeywords, allowTitleMatch: false);
+        var codex = windowActivator.FindFirst(settings.CodexWindowKeywords, allowTitleMatch: false);
+        var douyin = douyinController.FindDouyinWindow();
+        AntigravityWindowText = antigravity?.Description ?? "未找到反重力窗口";
+        CodexWindowText = codex?.Description ?? "未找到 GPT / Codex 窗口";
+        DouyinWindowText = douyin is null
+            ? "未找到抖音窗口（可点下方一键打开小窗）"
+            : $"{douyin.Description} [{douyin.Right - douyin.Left}×{douyin.Bottom - douyin.Top}]";
+    }
+
+    private void RefreshHookStatus()
+    {
+        AntigravityHookStatusText = antigravityHookInstaller.IsInstalled()
+            ? "反重力 Hook：已配置"
+            : "反重力 Hook：未配置（点击一键配置）";
+    }
+
+    private void RefreshSelectableWindows()
+    {
+        var windows = windowActivator.EnumerateSelectableWindows();
+        AvailableWindows.Clear();
+        foreach (var w in windows)
+        {
+            AvailableWindows.Add(w);
+        }
+
+        var pinned = douyinController.PinnedDouyinHandle;
+        if (pinned != IntPtr.Zero)
+        {
+            selectedDouyinWindow = AvailableWindows.FirstOrDefault(w => w.Handle == pinned);
+            OnPropertyChanged(nameof(SelectedDouyinWindow));
+        }
+    }
+
+    private void InstallAntigravityHook()
+    {
+        var (success, message) = antigravityHookInstaller.InstallOrUpdate();
+        AddLog(message);
+        RefreshHookStatus();
+        if (success)
+        {
+            AddLog("提示：反重力开启新对话或重启后会立即生效");
+        }
+    }
+
+    private void SetAspectRatio(int w, int h, int defaultWidth)
+    {
+        DouyinAspectWidth = w;
+        DouyinAspectHeight = h;
+        DouyinTargetWidth = defaultWidth;
+        ApplyCurrentDouyinSize();
+    }
+
+    private void ApplyCurrentDouyinSize()
+    {
+        douyinController.ApplyDouyinWindowSize(DouyinTargetWidth, DouyinTargetHeight, DouyinAlwaysOnTop);
     }
 
     private void ApplySettingsToProperties()
@@ -244,8 +559,23 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         TaskSwitchDelaySeconds = settings.TaskSwitchDelaySeconds;
         AutoStartMonitoring = settings.AutoStartMonitoring;
         StartWithWindows = settings.StartWithWindows || startupRegistry.IsEnabled();
+        MonitorAntigravity = settings.MonitorAntigravity;
+        MonitorCodex = settings.MonitorCodex;
+        douyinAspectRatioLocked = settings.DouyinAspectRatioLocked;
+        douyinAlwaysOnTop = settings.DouyinAlwaysOnTop;
+        douyinAspectWidth = settings.DouyinAspectWidth;
+        douyinAspectHeight = settings.DouyinAspectHeight;
+        douyinTargetWidth = settings.DouyinTargetWidth;
+        OnPropertyChanged(nameof(DouyinAspectRatioLocked));
+        OnPropertyChanged(nameof(DouyinAlwaysOnTop));
+        OnPropertyChanged(nameof(DouyinAspectWidth));
+        OnPropertyChanged(nameof(DouyinAspectHeight));
+        OnPropertyChanged(nameof(DouyinTargetWidth));
+        OnPropertyChanged(nameof(DouyinTargetHeight));
+        OnPropertyChanged(nameof(DouyinSizeLabel));
         DouyinKeywordsText = string.Join(", ", settings.DouyinWindowKeywords);
         CodexKeywordsText = string.Join(", ", settings.CodexWindowKeywords);
+        AntigravityKeywordsText = string.Join(", ", settings.AntigravityWindowKeywords);
     }
 
     private void AddLog(string message)

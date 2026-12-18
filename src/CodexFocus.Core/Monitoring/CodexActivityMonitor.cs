@@ -8,6 +8,8 @@ public sealed class CodexActivityMonitor
     private readonly ICodexFocusActions actions;
     private readonly TimeSpan switchDelay;
     private readonly Func<DateTimeOffset> now;
+    private readonly AgentTarget target;
+    private readonly string targetName;
     private string? observedEventKey;
     private CodexTaskEvent? activeStartEvent;
     private DateTimeOffset? activeStartedAt;
@@ -16,7 +18,7 @@ public sealed class CodexActivityMonitor
     private bool currentlyInDouyin;
 
     public CodexActivityMonitor(ICodexTranscriptSource transcriptSource, ICodexFocusActions actions)
-        : this(transcriptSource, actions, TimeSpan.FromSeconds(3), () => DateTimeOffset.UtcNow)
+        : this(transcriptSource, actions, TimeSpan.FromSeconds(3), () => DateTimeOffset.UtcNow, AgentTarget.Codex)
     {
     }
 
@@ -24,13 +26,20 @@ public sealed class CodexActivityMonitor
         ICodexTranscriptSource transcriptSource,
         ICodexFocusActions actions,
         TimeSpan switchDelay,
-        Func<DateTimeOffset> now)
+        Func<DateTimeOffset> now,
+        AgentTarget target = AgentTarget.Codex)
     {
         this.transcriptSource = transcriptSource;
         this.actions = actions;
         this.switchDelay = switchDelay;
         this.now = now;
+        this.target = target;
+        targetName = target.DisplayName();
     }
+
+    public AgentTarget Target => target;
+
+    public bool CurrentlyInDouyin => currentlyInDouyin;
 
     public FocusMonitorState State { get; private set; } = FocusMonitorState.Stopped;
 
@@ -45,7 +54,7 @@ public sealed class CodexActivityMonitor
         switchedToDouyin = false;
         currentlyInDouyin = false;
         State = FocusMonitorState.Idle;
-        StatusText = "正在监听 Codex Desktop";
+        StatusText = $"正在监听 {targetName}";
     }
 
     public void Stop()
@@ -81,20 +90,20 @@ public sealed class CodexActivityMonitor
         var latest = transcriptSource.LatestTaskEvent();
         if (latest is null)
         {
-            StatusText = "未找到 Codex Desktop 任务事件";
+            StatusText = $"正在监听 {targetName}（暂无新事件）";
             return;
         }
 
         if (latest.Key == observedEventKey)
         {
-            StatusText = "正在监听 Codex Desktop";
+            StatusText = $"正在监听 {targetName}";
             return;
         }
 
         observedEventKey = latest.Key;
         if (latest.Kind != CodexTranscriptEventKind.TaskStarted)
         {
-            StatusText = "最新 Codex 任务已结束，继续监听";
+            StatusText = $"最新 {targetName} 任务已结束，继续监听";
             return;
         }
 
@@ -104,7 +113,7 @@ public sealed class CodexActivityMonitor
         switchedToDouyin = false;
         currentlyInDouyin = false;
         State = FocusMonitorState.Busy;
-        StatusText = "Codex 任务进行中，等待确认是否为长任务";
+        StatusText = $"{targetName} 任务进行中，等待确认是否为长任务";
         if (switchDelay <= TimeSpan.Zero)
         {
             await SwitchToDouyinAsync(cancellationToken).ConfigureAwait(false);
@@ -152,19 +161,19 @@ public sealed class CodexActivityMonitor
         {
             switchedToDouyin = true;
             currentlyInDouyin = true;
-            StatusText = "Codex 长任务进行中，已切到抖音";
+            StatusText = $"{targetName} 长任务进行中，已切到抖音";
             await actions.ResumeDouyinAsync(cancellationToken).ConfigureAwait(false);
             return;
         }
 
-        StatusText = switchedToDouyin ? "Codex 任务进行中" : "Codex 任务进行中，暂不切换";
+        StatusText = switchedToDouyin ? $"{targetName} 任务进行中" : $"{targetName} 任务进行中，暂不切换";
     }
 
     private async Task SwitchToDouyinAsync(CancellationToken cancellationToken)
     {
         switchedToDouyin = true;
         currentlyInDouyin = true;
-        StatusText = "Codex task is running, switched to Douyin";
+        StatusText = $"{targetName} 任务进行中，已切到抖音";
         await actions.ResumeDouyinAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -179,13 +188,13 @@ public sealed class CodexActivityMonitor
         currentlyInDouyin = false;
         State = FocusMonitorState.Idle;
         StatusText = completion.Kind == CodexTranscriptEventKind.TurnAborted
-            ? "Codex 任务已中断"
-            : "Codex 任务完成";
+            ? $"{targetName} 任务已中断"
+            : $"{targetName} 任务完成";
 
         if (shouldPauseAndReturn)
         {
-            StatusText += "，正在暂停抖音并切回 Codex";
-            await actions.PauseDouyinAndReturnToCodexAsync(cancellationToken).ConfigureAwait(false);
+            StatusText += $"，正在暂停抖音并切回 {targetName}";
+            await actions.PauseDouyinAndReturnAsync(target, cancellationToken).ConfigureAwait(false);
         }
         else
         {
@@ -198,15 +207,15 @@ public sealed class CodexActivityMonitor
         State = FocusMonitorState.WaitingApproval;
         if (activeApprovalCallId == approval.CallId)
         {
-            StatusText = "Codex 正在等待权限确认";
+            StatusText = $"{targetName} 正在等待权限确认";
             return;
         }
 
         activeApprovalCallId = approval.CallId;
-        StatusText = switchedToDouyin ? "Codex 等待权限确认，正在暂停抖音并切回" : "Codex 等待权限确认";
+        StatusText = switchedToDouyin ? $"{targetName} 等待权限确认，正在暂停抖音并切回" : $"{targetName} 等待权限确认";
         if (currentlyInDouyin)
         {
-            await actions.PauseDouyinAndReturnToCodexAsync(cancellationToken).ConfigureAwait(false);
+            await actions.PauseDouyinAndReturnAsync(target, cancellationToken).ConfigureAwait(false);
             currentlyInDouyin = false;
         }
     }

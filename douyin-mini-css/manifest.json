@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Douyin Mini Compact UI",
+  "version": "1.1.0",
+  "description": "Shrinks Douyin web right-side action bar and bottom-left info overlay for small mini-windows.",
+  "content_scripts": [
+    {
+      "matches": ["https://www.douyin.com/*", "https://douyin.com/*"],
+      "css": ["mini-douyin.css"],
+      "js": ["mini-douyin.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
