@@ -5,6 +5,8 @@ namespace CodexFocus.Windows.Windows;
 
 internal static class NativeMethods
 {
+    internal const int GwlExStyle = -20;
+    internal const int WsExTopMost = 0x00000008;
     internal const int SwMinimize = 6;
     internal const int SwRestore = 9;
     internal const int SwShow = 5;
@@ -76,6 +78,9 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool IsWindowVisible(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    internal static extern int GetWindowLongW(IntPtr hWnd, int nIndex);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

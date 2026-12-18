@@ -51,21 +51,16 @@ public sealed class DouyinController : ICodexFocusActions
             return;
         }
 
-        // Check if a Document Picture-in-Picture window for Douyin exists (Edge titles it "https://www.douyin.com" or similar URL)
-        var pipCandidate = windowActivator.EnumerateWindows()
-            .FirstOrDefault(w =>
-                w.Handle != pinnedDouyinHandle &&
-                w.ProcessId != Environment.ProcessId &&
-                string.Equals(w.ProcessName, "msedge", StringComparison.OrdinalIgnoreCase) &&
-                w.Title.Contains("douyin.com", StringComparison.OrdinalIgnoreCase) &&
-                !w.Title.Contains("Microsoft", StringComparison.OrdinalIgnoreCase));
+        // Edge Document Picture-in-Picture windows are always WS_EX_TOPMOST msedge windows
+        // (or titled "画中画" / "Picture-in-Picture" / "douyin.com").
+        var pipCandidate = FindPipWindowCandidate();
 
         if (pipCandidate is not null)
         {
             if (pipDouyinHandle != pipCandidate.Handle)
             {
                 pipDouyinHandle = pipCandidate.Handle;
-                log("检测到抖音画中画小窗（按 U），已自动收起原窗口，只保留单个视频小窗");
+                log($"检测到抖音画中画小窗（{pipCandidate.Description}），已自动收起原窗口");
             }
 
             if (!NativeMethods.IsIconic(pinnedDouyinHandle))
@@ -85,6 +80,109 @@ public sealed class DouyinController : ICodexFocusActions
 
             parentMinimizedForPip = false;
         }
+    }
+
+    public async Task ToggleSinglePipWindowAsync()
+    {
+        if (pinnedDouyinHandle == IntPtr.Zero)
+        {
+            var found = FindDouyinWindow();
+            if (found is not null)
+            {
+                PinDouyinWindow(found);
+            }
+            else
+            {
+                log("未找到抖音窗口，请先打开或绑定抖音小窗");
+                return;
+            }
+        }
+
+        // If PiP window is already open, toggle showing/hiding the parent window
+        var existingPip = FindPipWindowCandidate();
+        if (existingPip is not null)
+        {
+            pipDouyinHandle = existingPip.Handle;
+            if (!NativeMethods.IsIconic(pinnedDouyinHandle))
+            {
+                NativeMethods.ShowWindow(pinnedDouyinHandle, NativeMethods.SwMinimize);
+                parentMinimizedForPip = true;
+                log("已收起原抖音窗口，只保留纯净视频小窗");
+            }
+            else
+            {
+                NativeMethods.ShowWindow(pinnedDouyinHandle, NativeMethods.SwRestore);
+                parentMinimizedForPip = false;
+                log("已恢复显示原抖音窗口");
+            }
+
+            return;
+        }
+
+        // Otherwise activate Douyin, send 'U' to trigger PiP, and auto-minimize parent when PiP appears
+        var parent = windowActivator.FindByHandle(pinnedDouyinHandle);
+        if (parent is null)
+        {
+            log("原抖音窗口已关闭");
+            return;
+        }
+
+        windowActivator.Activate(parent, settings.DouyinAlwaysOnTop);
+        await Task.Delay(120).ConfigureAwait(false);
+        windowActivator.SendKey(NativeMethods.VkU, withAlt: false);
+        log("已尝试触发抖音画中画 (U)...");
+
+        for (var i = 0; i < 12; i++)
+        {
+            await Task.Delay(150).ConfigureAwait(false);
+            var pip = FindPipWindowCandidate();
+            if (pip is not null)
+            {
+                pipDouyinHandle = pip.Handle;
+                NativeMethods.ShowWindow(pinnedDouyinHandle, NativeMethods.SwMinimize);
+                parentMinimizedForPip = true;
+                log($"已进入纯净单窗模式（{pip.Description}），原窗口已收起");
+                return;
+            }
+        }
+
+        log("提示：如未自动弹出画中画，请在抖音画面内按一下 U 键，弹出后会自动收起原窗口");
+    }
+
+    private WindowMatch? FindPipWindowCandidate()
+    {
+        return windowActivator.EnumerateWindows()
+            .FirstOrDefault(w =>
+            {
+                if (w.Handle == pinnedDouyinHandle || w.ProcessId == Environment.ProcessId)
+                {
+                    return false;
+                }
+
+                if (!string.Equals(w.ProcessName, "msedge", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                if (w.Area < 20_000)
+                {
+                    return false;
+                }
+
+                var isTopmost = (NativeMethods.GetWindowLongW(w.Handle, NativeMethods.GwlExStyle) & NativeMethods.WsExTopMost) != 0;
+                var isPipTitle = w.Title.Contains("画中画", StringComparison.OrdinalIgnoreCase) ||
+                                 w.Title.Contains("Picture", StringComparison.OrdinalIgnoreCase) ||
+                                 w.Title.Contains("douyin.com", StringComparison.OrdinalIgnoreCase);
+
+                if (w.Title.Contains("Microsoft", StringComparison.OrdinalIgnoreCase) &&
+                    w.Title.Contains("Edge", StringComparison.OrdinalIgnoreCase) &&
+                    !isTopmost)
+                {
+                    return false;
+                }
+
+                return isTopmost || isPipTitle;
+            });
     }
 
     public WindowMatch? FindDouyinWindow()

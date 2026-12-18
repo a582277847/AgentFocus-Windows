@@ -86,6 +86,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         SetLandscapeRatioCommand = new RelayCommand(() => SetAspectRatio(16, 9, 480));
         DouyinClearScreenCommand = new RelayCommand(() => _ = douyinController.SendDouyinClearScreenAsync());
         DouyinMiniPlayerCommand = new RelayCommand(() => _ = douyinController.SendDouyinMiniPlayerAsync());
+        ToggleSinglePipWindowCommand = new RelayCommand(() => _ = douyinController.ToggleSinglePipWindowAsync());
         DouyinShrinkUiCommand = new RelayCommand(() => _ = douyinController.SendDouyinShrinkUiAsync());
         DouyinEnlargeUiCommand = new RelayCommand(() => _ = douyinController.SendDouyinEnlargeUiAsync());
         DouyinResetUiCommand = new RelayCommand(ResetCurrentOrientationUiProfile);
@@ -158,6 +159,8 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     public RelayCommand DouyinClearScreenCommand { get; }
 
     public RelayCommand DouyinMiniPlayerCommand { get; }
+
+    public RelayCommand ToggleSinglePipWindowCommand { get; }
 
     public RelayCommand DouyinShrinkUiCommand { get; }
 
