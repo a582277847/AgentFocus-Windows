@@ -390,7 +390,53 @@ public sealed class DouyinController : ICodexFocusActions
 
     public async Task SendDouyinMiniPlayerAsync()
     {
-        await SendDouyinShortcutAsync(NativeMethods.VkU, withAlt: false, "小窗模式 (U)").ConfigureAwait(false);
+        // If PiP is already open, close it and restore parent window
+        var existingPip = FindPipWindowCandidate();
+        if (existingPip is not null)
+        {
+            NativeMethods.PostMessageW(existingPip.Handle, NativeMethods.WmClose, IntPtr.Zero, IntPtr.Zero);
+            pipDouyinHandle = IntPtr.Zero;
+            if (pinnedDouyinHandle != IntPtr.Zero)
+            {
+                NativeMethods.ShowWindow(pinnedDouyinHandle, NativeMethods.SwRestore);
+                parentMinimizedForPip = false;
+            }
+
+            log("已关闭画中画小窗并恢复原抖音窗口");
+            return;
+        }
+
+        // Ensure parent window is pinned and restored before sending 'U'
+        var douyin = FindDouyinWindow();
+        if (douyin is null)
+        {
+            log("操作失败：未找到抖音窗口（画中画小窗 U）");
+            return;
+        }
+
+        if (pinnedDouyinHandle == IntPtr.Zero)
+        {
+            pinnedDouyinHandle = douyin.Handle;
+        }
+
+        windowActivator.Activate(douyin, settings.DouyinAlwaysOnTop);
+        await Task.Delay(120).ConfigureAwait(false);
+        var ok = windowActivator.SendKey(NativeMethods.VkU, withAlt: false);
+        log(ok ? "已发送画中画快捷键 (U)" : "发送画中画快捷键 (U) 失败");
+
+        for (var i = 0; i < 12; i++)
+        {
+            await Task.Delay(150).ConfigureAwait(false);
+            var pip = FindPipWindowCandidate();
+            if (pip is not null)
+            {
+                pipDouyinHandle = pip.Handle;
+                NativeMethods.ShowWindow(pinnedDouyinHandle, NativeMethods.SwMinimize);
+                parentMinimizedForPip = true;
+                log("已进入画中画小窗模式，原窗口已自动收起");
+                return;
+            }
+        }
     }
 
     public async Task SendDouyinShrinkUiAsync()

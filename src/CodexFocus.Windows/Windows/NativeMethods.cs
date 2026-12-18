@@ -112,6 +112,9 @@ internal static class NativeMethods
     [DllImport("user32.dll", SetLastError = true)]
     internal static extern uint SendInput(uint cInputs, [In] Input[] pInputs, int cbSize);
 
+    [DllImport("user32.dll")]
+    internal static extern uint MapVirtualKeyW(uint uCode, uint uMapType);
+
     [StructLayout(LayoutKind.Sequential)]
     internal struct NativeRect
     {

@@ -79,8 +79,21 @@ public sealed class WindowActivator
             return true;
         }
 
-        // Send a silent Alt key tap to satisfy Windows foreground lock restrictions
-        // when CodexFocus.Windows is running in the background.
+        // Try direct activation first (succeeds when our app is foreground, without sending Alt
+        // which could otherwise focus Edge's window menu and eat the next hotkey like 'U').
+        NativeMethods.BringWindowToTop(target);
+        NativeMethods.SetForegroundWindow(target);
+        if (NativeMethods.GetForegroundWindow() == target)
+        {
+            if (keepTopmost)
+            {
+                SetTopmost(target, true);
+            }
+
+            return true;
+        }
+
+        // Send a silent Alt key tap only when running in background and direct activation was blocked.
         SendAltKeyTap();
 
         var foreground = NativeMethods.GetForegroundWindow();
@@ -253,12 +266,13 @@ public sealed class WindowActivator
             });
         }
 
+        var scan = (ushort)NativeMethods.MapVirtualKeyW(vk, 0);
         list.Add(new NativeMethods.Input
         {
             Type = NativeMethods.InputKeyboard,
             Union = new NativeMethods.InputUnion
             {
-                Keyboard = new NativeMethods.KeyboardInput { Vk = vk }
+                Keyboard = new NativeMethods.KeyboardInput { Vk = vk, Scan = scan }
             }
         });
         list.Add(new NativeMethods.Input
@@ -266,7 +280,7 @@ public sealed class WindowActivator
             Type = NativeMethods.InputKeyboard,
             Union = new NativeMethods.InputUnion
             {
-                Keyboard = new NativeMethods.KeyboardInput { Vk = vk, Flags = NativeMethods.KeyEventKeyUp }
+                Keyboard = new NativeMethods.KeyboardInput { Vk = vk, Scan = scan, Flags = NativeMethods.KeyEventKeyUp }
             }
         });
 
