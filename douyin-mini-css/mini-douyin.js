@@ -18,6 +18,7 @@
 
   let rightScale = 0.62;
   let bottomScale = 0.68;
+  let danmuScale = 0.52;
 
   function applyStealthBranding() {
     if (document.title !== CUSTOM_TITLE) {
@@ -40,6 +41,7 @@
     const root = document.documentElement.style;
     root.setProperty('--dy-mini-right-scale', String(rightScale));
     root.setProperty('--dy-mini-bottom-scale', String(bottomScale));
+    root.setProperty('--dy-mini-danmu-scale', String(danmuScale));
   }
 
   function clearMarks() {
