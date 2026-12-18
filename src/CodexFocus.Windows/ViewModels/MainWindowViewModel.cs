@@ -210,6 +210,21 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
 
     public string PureVideoButtonText => settings.DouyinPureVideoMode ? "退出纯净模式" : "纯净单窗模式";
 
+    public string DouyinCustomTitle
+    {
+        get => settings.DouyinCustomTitle;
+        set
+        {
+            var next = string.IsNullOrWhiteSpace(value) ? "带薪思考 · 灵感缓存区" : value.Trim();
+            if (!string.Equals(settings.DouyinCustomTitle, next, StringComparison.Ordinal))
+            {
+                settings.DouyinCustomTitle = next;
+                OnPropertyChanged();
+                settingsStore.Save(settings);
+            }
+        }
+    }
+
     public string CurrentUiProfileTitle => IsLandscapeMode ? "当前调节：16:9 横屏界面" : "当前调节：9:16 竖屏界面";
 
     private DouyinUiProfile ActiveUiProfile => IsLandscapeMode ? settings.LandscapeUi : settings.PortraitUi;

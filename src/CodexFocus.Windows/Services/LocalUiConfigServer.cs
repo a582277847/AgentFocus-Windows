@@ -72,6 +72,7 @@ public sealed class LocalUiConfigServer : IDisposable
             var payload = new
             {
                 pureVideoMode = settings.DouyinPureVideoMode,
+                customTitle = settings.DouyinCustomTitle,
                 portrait = new
                 {
                     rightScale = settings.PortraitUi.RightScale,

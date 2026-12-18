@@ -1,6 +1,6 @@
 (() => {
   const MAX_MINI_WIDTH = 560;
-  const CUSTOM_TITLE = '正在努力工作... (编译中)';
+  let customTitle = '带薪思考 · 灵感缓存区';
   const CUSTOM_FAVICON_SVG =
     'data:image/svg+xml,' +
     encodeURIComponent(
@@ -44,8 +44,8 @@
   }
 
   function applyStealthBranding() {
-    if (document.title !== CUSTOM_TITLE) {
-      document.title = CUSTOM_TITLE;
+    if (document.title !== customTitle) {
+      document.title = customTitle;
     }
 
     const existing = document.querySelector('link[data-dy-mini-icon="1"]');
@@ -181,8 +181,12 @@
         if (chrome.runtime.lastError || !resp || !resp.ok || !resp.data) {
           return;
         }
-        const { portrait, landscape, pureVideoMode: nextPure } = resp.data;
+        const { portrait, landscape, pureVideoMode: nextPure, customTitle: nextTitle } = resp.data;
         let changed = false;
+        if (typeof nextTitle === 'string' && nextTitle.trim() && nextTitle.trim() !== customTitle) {
+          customTitle = nextTitle.trim();
+          applyStealthBranding();
+        }
         if (typeof nextPure === 'boolean' && nextPure !== pureVideoMode) {
           pureVideoMode = nextPure;
           changed = true;

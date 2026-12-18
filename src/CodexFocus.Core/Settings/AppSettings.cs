@@ -71,6 +71,8 @@ public sealed class AppSettings
 
     public bool DouyinPureVideoMode { get; set; }
 
+    public string DouyinCustomTitle { get; set; } = "带薪思考 · 灵感缓存区";
+
     /// <summary>
     /// "Ask", "MinimizeToTray", or "Exit"
     /// </summary>
@@ -135,6 +137,11 @@ public sealed class AppSettings
         if (CloseBehavior is not ("Ask" or "MinimizeToTray" or "Exit"))
         {
             CloseBehavior = "Ask";
+        }
+
+        if (string.IsNullOrWhiteSpace(DouyinCustomTitle))
+        {
+            DouyinCustomTitle = "带薪思考 · 灵感缓存区";
         }
 
         PortraitUi ??= DouyinUiProfile.CreateDefaultPortrait();
