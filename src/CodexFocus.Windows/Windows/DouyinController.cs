@@ -531,6 +531,18 @@ public sealed class DouyinController : ICodexFocusActions
 
     public bool LaunchMiniDouyin()
     {
+        // If a bound Douyin mini-window is already open, just focus it instead of opening a duplicate
+        if (pinnedDouyinHandle != IntPtr.Zero)
+        {
+            var existing = windowActivator.FindByHandle(pinnedDouyinHandle);
+            if (existing is not null)
+            {
+                windowActivator.Activate(existing, settings.DouyinAlwaysOnTop);
+                log("抖音小窗已打开，已直接切到现有小窗（避免重复打开）");
+                return true;
+            }
+        }
+
         var width = settings.DouyinTargetWidth;
         var height = settings.DouyinTargetHeight;
         var existingHandles = windowActivator.EnumerateWindows()

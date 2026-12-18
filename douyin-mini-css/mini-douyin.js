@@ -2,8 +2,8 @@
   const MAX_MINI_WIDTH = 580;
   const STORAGE_KEY = 'dy_mini_ui_profiles_v2';
 
-  // Chibi blue-haired whale-ear maid girl ("小肥鱼") favicon loaded from extension package
-  const XIAOFEIYU_ICON_URL = chrome.runtime.getURL('xiaofeiyu-icon.png');
+  const EXT_VERSION = chrome.runtime.getManifest().version || '2.6.1';
+  const XIAOFEIYU_ICON_URL = `${chrome.runtime.getURL('xiaofeiyu-icon.png')}?v=${EXT_VERSION}`;
 
   let customTitle = '带薪思考 · 灵感缓存区';
   let pureVideoMode = false;
@@ -34,7 +34,8 @@
       document.title = customTitle;
     }
 
-    if (!document.querySelector('link[data-dy-mini-icon="1"]')) {
+    const existing = document.querySelector('link[data-dy-mini-icon="1"]');
+    if (!existing || existing.href !== XIAOFEIYU_ICON_URL) {
       document.querySelectorAll('link[rel*="icon"]').forEach(el => el.remove());
       const link = document.createElement('link');
       link.rel = 'icon';

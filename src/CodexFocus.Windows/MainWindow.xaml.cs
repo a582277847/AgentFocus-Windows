@@ -58,6 +58,11 @@ public partial class MainWindow : Window
         return notifyIcon;
     }
 
+    public void BringToFront()
+    {
+        RestoreFromTray();
+    }
+
     private void RestoreFromTray()
     {
         Show();
