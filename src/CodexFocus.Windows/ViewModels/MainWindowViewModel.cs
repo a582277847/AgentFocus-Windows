@@ -99,6 +99,17 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
 
     public IntPtr PinnedDouyinHandle => douyinController.PinnedDouyinHandle;
 
+    public string CloseBehavior
+    {
+        get => settings.CloseBehavior;
+        set
+        {
+            settings.CloseBehavior = value;
+            settings.Normalize();
+            settingsStore.Save(settings);
+        }
+    }
+
     public ObservableCollection<string> Logs => logBuffer.Entries;
 
     public ObservableCollection<WindowMatch> AvailableWindows { get; } = [];

@@ -34,6 +34,11 @@ public sealed class AppSettings
 
     public bool DouyinAlwaysOnTop { get; set; }
 
+    /// <summary>
+    /// "Ask", "MinimizeToTray", or "Exit"
+    /// </summary>
+    public string CloseBehavior { get; set; } = "Ask";
+
     public int DouyinTargetHeight => DouyinAspectWidth <= 0
         ? DouyinTargetWidth
         : (int)Math.Round(DouyinTargetWidth * (double)DouyinAspectHeight / DouyinAspectWidth);
@@ -84,6 +89,11 @@ public sealed class AppSettings
         if (AntigravityWindowKeywords.Count == 0)
         {
             AntigravityWindowKeywords = ["Antigravity"];
+        }
+
+        if (CloseBehavior is not ("Ask" or "MinimizeToTray" or "Exit"))
+        {
+            CloseBehavior = "Ask";
         }
     }
 }

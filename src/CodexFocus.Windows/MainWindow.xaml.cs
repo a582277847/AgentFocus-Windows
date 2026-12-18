@@ -43,6 +43,7 @@ public partial class MainWindow : Window
 
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("显示主窗口", null, (_, _) => Dispatcher.Invoke(RestoreFromTray));
+        menu.Items.Add("重置关闭提示", null, (_, _) => Dispatcher.Invoke(() => viewModel.CloseBehavior = "Ask"));
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("退出程序", null, (_, _) => Dispatcher.Invoke(ExitApplication));
 
@@ -89,24 +90,36 @@ public partial class MainWindow : Window
     {
         if (!forceExit)
         {
-            var result = System.Windows.MessageBox.Show(
-                this,
-                "关闭窗口时要如何操作？\n\n• 点击「是(Y)」：最小化到右下角托盘（继续后台监听）\n• 点击「否(N)」：彻底退出程序\n• 点击「取消」：留在当前界面",
-                "确认关闭 - Agent Focus Windows",
-                MessageBoxButton.YesNoCancel,
-                MessageBoxImage.Question,
-                MessageBoxResult.Yes);
-
-            if (result == MessageBoxResult.Yes)
+            if (viewModel.CloseBehavior == "MinimizeToTray")
             {
                 e.Cancel = true;
                 MinimizeToTray();
                 return;
             }
 
-            if (result == MessageBoxResult.Cancel)
+            if (viewModel.CloseBehavior == "Exit")
+            {
+                base.OnClosing(e);
+                return;
+            }
+
+            var dialog = new CloseConfirmDialog { Owner = this };
+            var confirmed = dialog.ShowDialog() == true;
+            if (!confirmed)
             {
                 e.Cancel = true;
+                return;
+            }
+
+            if (dialog.RememberChoice)
+            {
+                viewModel.CloseBehavior = dialog.ShouldMinimizeToTray ? "MinimizeToTray" : "Exit";
+            }
+
+            if (dialog.ShouldMinimizeToTray)
+            {
+                e.Cancel = true;
+                MinimizeToTray();
                 return;
             }
         }
