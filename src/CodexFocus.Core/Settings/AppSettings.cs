@@ -101,7 +101,7 @@ public sealed class AppSettings
             DouyinAspectHeight = 16,
             DouyinTargetWidth = 360,
             DouyinAlwaysOnTop = false,
-            DouyinWindowKeywords = ["抖音", "Douyin", "TikTok", "douyin"],
+            DouyinWindowKeywords = ["正在努力工作", "抖音", "Douyin", "TikTok", "douyin"],
             CodexWindowKeywords = ["ChatGPT", "Codex"],
             AntigravityWindowKeywords = ["Antigravity"]
         };

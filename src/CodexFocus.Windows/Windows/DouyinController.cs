@@ -48,7 +48,25 @@ public sealed class DouyinController : ICodexFocusActions
     {
         if (pinnedDouyinHandle == IntPtr.Zero)
         {
-            return;
+            // Auto-adopt an already-open Douyin Edge mini-window (e.g., after app restart)
+            var existingMini = windowActivator.EnumerateWindows()
+                .FirstOrDefault(w =>
+                    w.ProcessId != Environment.ProcessId &&
+                    string.Equals(w.ProcessName, "msedge", StringComparison.OrdinalIgnoreCase) &&
+                    !w.Title.Contains("Microsoft", StringComparison.OrdinalIgnoreCase) &&
+                    (w.Title.Contains("正在努力工作", StringComparison.OrdinalIgnoreCase) ||
+                     w.Title.Contains("抖音", StringComparison.OrdinalIgnoreCase)) &&
+                    (NativeMethods.GetWindowLongW(w.Handle, NativeMethods.GwlExStyle) & NativeMethods.WsExTopMost) == 0);
+
+            if (existingMini is not null)
+            {
+                pinnedDouyinHandle = existingMini.Handle;
+                log($"已自动接管抖音小窗：{existingMini.Description}");
+            }
+            else
+            {
+                return;
+            }
         }
 
         // Edge Document Picture-in-Picture windows are always WS_EX_TOPMOST msedge windows
