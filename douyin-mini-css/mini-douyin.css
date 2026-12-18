@@ -26,17 +26,46 @@
   transform-origin: center bottom !important;
 }
 
-/* Fix 16:9 landscape mini-window centering WITHOUT breaking Douyin's multi-slide stack */
+/* Shrink danmu (弹幕) cleanly in mini-window mode (both 9:16 and 16:9) */
+@media (max-width: 560px), (max-height: 460px) {
+  xg-danmu,
+  .xgplayer-danmu {
+    transform: scale(var(--dy-mini-danmu-scale, 0.52)) !important;
+    transform-origin: left top !important;
+    width: calc(100% / var(--dy-mini-danmu-scale, 0.52)) !important;
+    opacity: 0.76 !important;
+    pointer-events: none !important;
+  }
+}
+
+/* Fix 16:9 landscape mini-window min-height overflow so video fits 100% centered */
 @media (max-height: 460px) and (orientation: landscape) {
+  html,
+  body,
+  #root,
+  #douyin-right-container,
+  #slidelist,
+  .slider-video,
+  .xgplayer,
+  [data-e2e="feed-active-video"] {
+    min-height: 0 !important;
+    max-height: 100vh !important;
+    overflow: hidden !important;
+  }
+
   #douyin-header,
   [data-e2e="douyin-header"],
   header {
     display: none !important;
     height: 0 !important;
+    min-height: 0 !important;
   }
 
+  .xgplayer,
   xg-video-container {
-    height: 100% !important;
+    height: 100vh !important;
+    max-height: 100vh !important;
+    min-height: 0 !important;
     width: 100% !important;
     top: 0 !important;
     margin: 0 !important;
@@ -46,6 +75,7 @@
   xg-video-container video {
     width: 100% !important;
     height: 100% !important;
+    max-height: 100vh !important;
     object-fit: contain !important;
     object-position: center center !important;
   }

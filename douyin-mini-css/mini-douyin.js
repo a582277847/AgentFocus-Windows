@@ -119,20 +119,23 @@
     });
   }
 
-  // Hotkeys: Alt + - (smaller UI), Alt + = (larger UI), Alt + 0 (reset)
+  // Hotkeys: Alt + - (smaller UI & danmu), Alt + = (larger UI & danmu), Alt + 0 (reset)
   window.addEventListener('keydown', (e) => {
     if (!e.altKey) return;
     if (e.key === '-' || e.key === '_') {
       rightScale = Math.max(0.4, +(rightScale - 0.06).toFixed(2));
       bottomScale = Math.max(0.45, +(bottomScale - 0.06).toFixed(2));
+      danmuScale = Math.max(0.32, +(danmuScale - 0.06).toFixed(2));
       applyScaleVars();
     } else if (e.key === '=' || e.key === '+') {
       rightScale = Math.min(1.0, +(rightScale + 0.06).toFixed(2));
       bottomScale = Math.min(1.0, +(bottomScale + 0.06).toFixed(2));
+      danmuScale = Math.min(1.0, +(danmuScale + 0.06).toFixed(2));
       applyScaleVars();
     } else if (e.key === '0') {
       rightScale = 0.62;
       bottomScale = 0.68;
+      danmuScale = 0.52;
       applyScaleVars();
     }
   });
