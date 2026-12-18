@@ -17,6 +17,7 @@ internal static class NativeMethods
     internal const ushort VkSpace = 0x20;
     internal const ushort Vk0 = 0x30;
     internal const ushort VkJ = 0x4A;
+    internal const ushort VkU = 0x55;
     internal const ushort VkOemPlus = 0xBB;
     internal const ushort VkOemMinus = 0xBD;
     internal const ushort VkOemOpenBrackets = 0xDB;

@@ -214,6 +214,11 @@ public sealed class DouyinController : ICodexFocusActions
         await SendDouyinShortcutAsync(NativeMethods.VkJ, withAlt: false, "清屏 (J)").ConfigureAwait(false);
     }
 
+    public async Task SendDouyinMiniPlayerAsync()
+    {
+        await SendDouyinShortcutAsync(NativeMethods.VkU, withAlt: false, "小窗模式 (U)").ConfigureAwait(false);
+    }
+
     public async Task SendDouyinShrinkUiAsync()
     {
         await SendDouyinShortcutAsync(NativeMethods.VkOemMinus, withAlt: true, "界面缩小 (Alt+-)").ConfigureAwait(false);
