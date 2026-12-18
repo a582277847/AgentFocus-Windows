@@ -1,6 +1,6 @@
 (() => {
   const MAX_MINI_WIDTH = 560;
-  const CUSTOM_TITLE = '赛博监工台 · AI 算力流监视器';
+  const CUSTOM_TITLE = '正在努力工作... (编译中)';
   // Minimalist dark dev-console icon with an abstract cyan/purple orbit + terminal spark
   const CUSTOM_FAVICON_SVG =
     'data:image/svg+xml,' +
