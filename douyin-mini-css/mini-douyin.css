@@ -1,68 +1,84 @@
-/* Base styles for Douyin Mini Compact UI (applied via data attributes by mini-douyin.js) */
-[data-dy-mini-right="1"] {
-  transform: scale(var(--dy-mini-right-scale, 0.62)) !important;
-  transform-origin: right bottom !important;
-  opacity: 0.78 !important;
-  transition: opacity 0.15s ease, transform 0.15s ease !important;
+/* Verified live Douyin DOM selectors for Mini Compact UI (v2.2.0) */
+@media (max-width: 580px), (max-height: 480px) {
+  /* 1. Right-side action bar (.positionBox has inline transform: scale(1) from Douyin JS — !important overrides it) */
+  .positionBox,
+  [data-dy-mini-right="1"] {
+    transform: scale(var(--dy-mini-right-scale, 0.58)) !important;
+    transform-origin: right bottom !important;
+    opacity: 0.82 !important;
+    transition: opacity 0.15s ease, transform 0.12s ease !important;
+  }
+
+  .positionBox:hover,
+  [data-dy-mini-right="1"]:hover {
+    opacity: 1 !important;
+  }
+
+  /* 2. Bottom-left video info overlay */
+  .player-position-box-bottom,
+  #video-info-wrap,
+  [data-dy-mini-bottom="1"] {
+    transform: scale(var(--dy-mini-bottom-scale, 0.68)) !important;
+    transform-origin: left bottom !important;
+    opacity: 0.85 !important;
+    transition: opacity 0.15s ease, transform 0.12s ease !important;
+  }
+
+  .player-position-box-bottom:hover,
+  #video-info-wrap:hover,
+  [data-dy-mini-bottom="1"]:hover {
+    opacity: 1 !important;
+  }
+
+  /* 3. Bottom playback control bar */
+  xg-controls,
+  [data-dy-mini-controls="1"] {
+    transform: scale(var(--dy-mini-ctrl-scale, 0.68)) !important;
+    transform-origin: center bottom !important;
+    transition: opacity 0.15s ease, transform 0.12s ease !important;
+  }
+
+  /* 4. Giant top-left close X & top-right message pill */
+  [data-dy-mini-close="1"] {
+    transform: scale(0.32) !important;
+    transform-origin: left top !important;
+    opacity: 0.12 !important;
+    transition: opacity 0.15s ease, transform 0.15s ease !important;
+  }
+
+  [data-dy-mini-close="1"]:hover {
+    transform: scale(0.55) !important;
+    opacity: 0.95 !important;
+  }
+
+  [data-dy-mini-msg="1"] {
+    transform: scale(0.55) !important;
+    transform-origin: right top !important;
+    opacity: 0.2 !important;
+    transition: opacity 0.15s ease !important;
+  }
+
+  [data-dy-mini-msg="1"]:hover {
+    opacity: 0.95 !important;
+  }
 }
 
-[data-dy-mini-right="1"]:hover {
-  opacity: 1 !important;
-}
-
-[data-dy-mini-bottom="1"] {
-  transform: scale(var(--dy-mini-bottom-scale, 0.68)) !important;
-  transform-origin: left bottom !important;
-  opacity: 0.82 !important;
-  transition: opacity 0.15s ease, transform 0.15s ease !important;
-}
-
-[data-dy-mini-bottom="1"]:hover {
-  opacity: 1 !important;
-}
-
-[data-dy-mini-controls="1"] {
-  transform: scale(var(--dy-mini-ctrl-scale, 0.65)) !important;
-  transform-origin: center bottom !important;
-  transition: transform 0.15s ease !important;
-}
-
-[data-dy-mini-close="1"] {
-  transform: scale(0.32) !important;
-  transform-origin: left top !important;
-  opacity: 0.12 !important;
-  transition: opacity 0.15s ease, transform 0.15s ease !important;
-}
-
-[data-dy-mini-close="1"]:hover {
-  transform: scale(0.55) !important;
-  opacity: 0.95 !important;
-}
-
-[data-dy-mini-msg="1"] {
-  transform: scale(0.55) !important;
-  transform-origin: right top !important;
-  opacity: 0.2 !important;
-  transition: opacity 0.15s ease !important;
-}
-
-[data-dy-mini-msg="1"]:hover {
-  opacity: 0.95 !important;
-}
-
-/* 1-click Pure Video Single-Window Mode (like PiP, but in one single window!) */
+/* 1-click Pure Video Single-Window Mode (verified against live Douyin DOM) */
+html[data-dy-pure-mode="1"] .positionBox,
+html[data-dy-pure-mode="1"] .immersive-player-switch-on-hide-interaction-area,
+html[data-dy-pure-mode="1"] .player-position-box-bottom,
+html[data-dy-pure-mode="1"] #video-info-wrap,
+html[data-dy-pure-mode="1"] [data-e2e="video-info"],
+html[data-dy-pure-mode="1"] .danmu,
+html[data-dy-pure-mode="1"] xg-danmu,
+html[data-dy-pure-mode="1"] .xgplayer-danmu,
+html[data-dy-pure-mode="1"] [data-e2e="video-switch-prev-arrow"],
+html[data-dy-pure-mode="1"] [data-e2e="video-switch-next-arrow"],
+html[data-dy-pure-mode="1"] [data-e2e="douyin-navigation"],
 html[data-dy-pure-mode="1"] [data-dy-mini-right="1"],
 html[data-dy-pure-mode="1"] [data-dy-mini-bottom="1"],
 html[data-dy-pure-mode="1"] [data-dy-mini-close="1"],
-html[data-dy-pure-mode="1"] [data-dy-mini-msg="1"],
-html[data-dy-pure-mode="1"] [data-e2e="video-player-digg"],
-html[data-dy-pure-mode="1"] [data-e2e="feed-comment-icon"],
-html[data-dy-pure-mode="1"] [data-e2e="video-player-collect"],
-html[data-dy-pure-mode="1"] [data-e2e="video-player-share"],
-html[data-dy-pure-mode="1"] #video-info-wrap,
-html[data-dy-pure-mode="1"] [data-e2e="video-desc"],
-html[data-dy-pure-mode="1"] xg-danmu,
-html[data-dy-pure-mode="1"] .xgplayer-danmu {
+html[data-dy-pure-mode="1"] [data-dy-mini-msg="1"] {
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
@@ -77,18 +93,6 @@ html[data-dy-pure-mode="1"] [data-dy-mini-controls="1"] {
 html[data-dy-pure-mode="1"] xg-controls:hover,
 html[data-dy-pure-mode="1"] [data-dy-mini-controls="1"]:hover {
   opacity: 0.92 !important;
-}
-
-/* Shrink danmu (弹幕) cleanly in mini-window mode (both 9:16 and 16:9) */
-@media (max-width: 560px), (max-height: 460px) {
-  xg-danmu,
-  .xgplayer-danmu {
-    transform: scale(var(--dy-mini-danmu-scale, 0.52)) !important;
-    transform-origin: left top !important;
-    width: calc(100% / var(--dy-mini-danmu-scale, 0.52)) !important;
-    opacity: 0.76 !important;
-    pointer-events: none !important;
-  }
 }
 
 /* Fix 16:9 landscape mini-window min-height overflow so video fits 100% centered */
@@ -133,6 +137,7 @@ html[data-dy-pure-mode="1"] [data-dy-mini-controls="1"]:hover {
     object-position: center center !important;
   }
 
+  .positionBox,
   [data-dy-mini-right="1"] {
     bottom: 36px !important;
     top: auto !important;

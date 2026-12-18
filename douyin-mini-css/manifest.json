@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Douyin Mini Compact UI",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "description": "Live-synced independent UI scaling for 9:16 portrait and 16:9 landscape Douyin mini-windows.",
   "host_permissions": [
     "http://127.0.0.1:18923/*"
