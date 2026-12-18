@@ -16,6 +16,7 @@
     );
 
   const STORAGE_KEY = 'dy_mini_ui_profiles_v2';
+  let pureVideoMode = false;
   let profiles = {
     portrait: { rightScale: 0.62, bottomScale: 0.72, ctrlScale: 0.78, danmuScale: 0.58 },
     landscape: { rightScale: 0.48, bottomScale: 0.62, ctrlScale: 0.62, danmuScale: 0.48 }
@@ -61,11 +62,16 @@
 
   function applyScaleVars() {
     const p = activeProfile();
-    const root = document.documentElement.style;
-    root.setProperty('--dy-mini-right-scale', String(p.rightScale));
-    root.setProperty('--dy-mini-bottom-scale', String(p.bottomScale));
-    root.setProperty('--dy-mini-ctrl-scale', String(p.ctrlScale));
-    root.setProperty('--dy-mini-danmu-scale', String(p.danmuScale));
+    const root = document.documentElement;
+    root.style.setProperty('--dy-mini-right-scale', String(p.rightScale));
+    root.style.setProperty('--dy-mini-bottom-scale', String(p.bottomScale));
+    root.style.setProperty('--dy-mini-ctrl-scale', String(p.ctrlScale));
+    root.style.setProperty('--dy-mini-danmu-scale', String(p.danmuScale));
+    if (pureVideoMode) {
+      root.setAttribute('data-dy-pure-mode', '1');
+    } else {
+      root.removeAttribute('data-dy-pure-mode');
+    }
   }
 
   function clearMarks() {
@@ -109,12 +115,12 @@
 
     applyScaleVars();
 
-    // 1. Right-side action bar
+    // 1. Right-side action bar (allow tall containers in short 16:9 windows; check narrow width only)
     const rightAnchors = document.querySelectorAll(
-      '[data-e2e="video-player-digg"], [data-e2e="feed-comment-icon"], [data-e2e="video-player-collect"]'
+      '[data-e2e="video-player-digg"], [data-e2e="feed-comment-icon"], [data-e2e="video-player-collect"], [data-e2e="video-player-share"]'
     );
     rightAnchors.forEach(anchor => {
-      const container = findOverlayContainer(anchor, 0.42, 0.92);
+      const container = findOverlayContainer(anchor, 0.35, 3.0);
       if (container && !container.querySelector('video')) {
         container.setAttribute('data-dy-mini-right', '1');
       }
@@ -175,14 +181,21 @@
         if (chrome.runtime.lastError || !resp || !resp.ok || !resp.data) {
           return;
         }
-        const { portrait, landscape } = resp.data;
+        const { portrait, landscape, pureVideoMode: nextPure } = resp.data;
+        let changed = false;
+        if (typeof nextPure === 'boolean' && nextPure !== pureVideoMode) {
+          pureVideoMode = nextPure;
+          changed = true;
+        }
         if (portrait && landscape) {
-          const changed = JSON.stringify(profiles) !== JSON.stringify({ portrait, landscape });
-          if (changed) {
+          if (JSON.stringify(profiles) !== JSON.stringify({ portrait, landscape })) {
             profiles = { portrait, landscape };
             saveProfiles();
-            applyScaleVars();
+            changed = true;
           }
+        }
+        if (changed) {
+          applyScaleVars();
         }
       });
     } catch {}

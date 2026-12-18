@@ -86,7 +86,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         SetLandscapeRatioCommand = new RelayCommand(() => SetAspectRatio(16, 9, 480));
         DouyinClearScreenCommand = new RelayCommand(() => _ = douyinController.SendDouyinClearScreenAsync());
         DouyinMiniPlayerCommand = new RelayCommand(() => _ = douyinController.SendDouyinMiniPlayerAsync());
-        ToggleSinglePipWindowCommand = new RelayCommand(() => _ = douyinController.ToggleSinglePipWindowAsync());
+        ToggleSinglePipWindowCommand = new RelayCommand(TogglePureVideoMode);
         DouyinShrinkUiCommand = new RelayCommand(() => _ = douyinController.SendDouyinShrinkUiAsync());
         DouyinEnlargeUiCommand = new RelayCommand(() => _ = douyinController.SendDouyinEnlargeUiAsync());
         DouyinResetUiCommand = new RelayCommand(ResetCurrentOrientationUiProfile);
@@ -207,6 +207,8 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     public string DouyinSizeLabel => $"{DouyinTargetWidth} × {DouyinTargetHeight}（{DouyinAspectWidth}:{DouyinAspectHeight}）";
 
     public bool IsLandscapeMode => DouyinAspectWidth > DouyinAspectHeight;
+
+    public string PureVideoButtonText => settings.DouyinPureVideoMode ? "退出纯净模式" : "纯净单窗模式";
 
     public string CurrentUiProfileTitle => IsLandscapeMode ? "当前调节：16:9 横屏界面" : "当前调节：9:16 竖屏界面";
 
@@ -677,6 +679,22 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         settingsStore.Save(settings);
         NotifyActiveUiProfileChanged();
         AddLog($"已重置{(IsLandscapeMode ? "16:9 横屏" : "9:16 竖屏")}界面缩放为默认值");
+    }
+
+    private void TogglePureVideoMode()
+    {
+        settings.DouyinPureVideoMode = !settings.DouyinPureVideoMode;
+        settingsStore.Save(settings);
+        OnPropertyChanged(nameof(PureVideoButtonText));
+        if (settings.DouyinPureVideoMode)
+        {
+            DouyinAlwaysOnTop = true;
+            AddLog("已开启纯净单窗模式（隐藏全部按钮和文案 + 自动置顶）");
+        }
+        else
+        {
+            AddLog("已退出纯净单窗模式，恢复界面元素");
+        }
     }
 
     private void NotifyActiveUiProfileChanged()

@@ -50,6 +50,26 @@
   opacity: 0.95 !important;
 }
 
+/* 1-click Pure Video Single-Window Mode (like PiP, but in one single window!) */
+html[data-dy-pure-mode="1"] [data-dy-mini-right="1"],
+html[data-dy-pure-mode="1"] [data-dy-mini-bottom="1"],
+html[data-dy-pure-mode="1"] [data-dy-mini-close="1"],
+html[data-dy-pure-mode="1"] [data-dy-mini-msg="1"],
+html[data-dy-pure-mode="1"] xg-danmu,
+html[data-dy-pure-mode="1"] .xgplayer-danmu {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html[data-dy-pure-mode="1"] [data-dy-mini-controls="1"] {
+  opacity: 0 !important;
+  transition: opacity 0.2s ease !important;
+}
+
+html[data-dy-pure-mode="1"] [data-dy-mini-controls="1"]:hover {
+  opacity: 0.92 !important;
+}
+
 /* Shrink danmu (弹幕) cleanly in mini-window mode (both 9:16 and 16:9) */
 @media (max-width: 560px), (max-height: 460px) {
   xg-danmu,

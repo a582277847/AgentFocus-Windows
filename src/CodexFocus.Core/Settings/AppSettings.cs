@@ -69,6 +69,8 @@ public sealed class AppSettings
 
     public bool DouyinAlwaysOnTop { get; set; }
 
+    public bool DouyinPureVideoMode { get; set; }
+
     /// <summary>
     /// "Ask", "MinimizeToTray", or "Exit"
     /// </summary>
