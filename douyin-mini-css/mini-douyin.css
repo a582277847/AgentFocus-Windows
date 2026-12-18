@@ -55,17 +55,26 @@ html[data-dy-pure-mode="1"] [data-dy-mini-right="1"],
 html[data-dy-pure-mode="1"] [data-dy-mini-bottom="1"],
 html[data-dy-pure-mode="1"] [data-dy-mini-close="1"],
 html[data-dy-pure-mode="1"] [data-dy-mini-msg="1"],
+html[data-dy-pure-mode="1"] [data-e2e="video-player-digg"],
+html[data-dy-pure-mode="1"] [data-e2e="feed-comment-icon"],
+html[data-dy-pure-mode="1"] [data-e2e="video-player-collect"],
+html[data-dy-pure-mode="1"] [data-e2e="video-player-share"],
+html[data-dy-pure-mode="1"] #video-info-wrap,
+html[data-dy-pure-mode="1"] [data-e2e="video-desc"],
 html[data-dy-pure-mode="1"] xg-danmu,
 html[data-dy-pure-mode="1"] .xgplayer-danmu {
   opacity: 0 !important;
+  visibility: hidden !important;
   pointer-events: none !important;
 }
 
+html[data-dy-pure-mode="1"] xg-controls,
 html[data-dy-pure-mode="1"] [data-dy-mini-controls="1"] {
   opacity: 0 !important;
   transition: opacity 0.2s ease !important;
 }
 
+html[data-dy-pure-mode="1"] xg-controls:hover,
 html[data-dy-pure-mode="1"] [data-dy-mini-controls="1"]:hover {
   opacity: 0.92 !important;
 }

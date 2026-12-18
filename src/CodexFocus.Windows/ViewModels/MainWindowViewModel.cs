@@ -686,15 +686,9 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         settings.DouyinPureVideoMode = !settings.DouyinPureVideoMode;
         settingsStore.Save(settings);
         OnPropertyChanged(nameof(PureVideoButtonText));
-        if (settings.DouyinPureVideoMode)
-        {
-            DouyinAlwaysOnTop = true;
-            AddLog("已开启纯净单窗模式（隐藏全部按钮和文案 + 自动置顶）");
-        }
-        else
-        {
-            AddLog("已退出纯净单窗模式，恢复界面元素");
-        }
+        AddLog(settings.DouyinPureVideoMode
+            ? "已开启纯净单窗模式（仅隐藏界面元素，不强行置顶）"
+            : "已退出纯净单窗模式，恢复界面元素");
     }
 
     private void NotifyActiveUiProfileChanged()
