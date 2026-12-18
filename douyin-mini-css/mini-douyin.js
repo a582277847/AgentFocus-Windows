@@ -45,11 +45,13 @@
   }
 
   function clearMarks() {
-    document.querySelectorAll('[data-dy-mini-right],[data-dy-mini-bottom],[data-dy-mini-controls],[data-dy-mini-landscape-video]').forEach(el => {
+    document.querySelectorAll('[data-dy-mini-right],[data-dy-mini-bottom],[data-dy-mini-controls],[data-dy-mini-landscape-video],[data-dy-mini-close],[data-dy-mini-msg]').forEach(el => {
       el.removeAttribute('data-dy-mini-right');
       el.removeAttribute('data-dy-mini-bottom');
       el.removeAttribute('data-dy-mini-controls');
       el.removeAttribute('data-dy-mini-landscape-video');
+      el.removeAttribute('data-dy-mini-close');
+      el.removeAttribute('data-dy-mini-msg');
     });
   }
 
@@ -111,12 +113,36 @@
       ctrl.setAttribute('data-dy-mini-controls', '1');
     });
 
-    const isLandscapeMini = window.innerWidth > window.innerHeight && window.innerHeight <= 460;
-    document.querySelectorAll('xg-video-container').forEach(vc => {
-      if (isLandscapeMini) {
-        vc.setAttribute('data-dy-mini-landscape-video', '1');
-      } else {
-        vc.removeAttribute('data-dy-mini-landscape-video');
+    // 4. Shrink giant top-left circular close (X) button & top-right message pill
+    document.querySelectorAll('div, button').forEach(el => {
+      if (el.hasAttribute('data-dy-mini-close') || el.hasAttribute('data-dy-mini-msg')) {
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      // Top-left circular close button (typically ~56-72px square with an SVG X and no text)
+      if (rect.left >= 0 && rect.left < 120 &&
+          rect.top >= 0 && rect.top < 120 &&
+          rect.width >= 40 && rect.width <= 96 &&
+          Math.abs(rect.width - rect.height) <= 12 &&
+          (el.textContent || '').trim() === '' &&
+          el.querySelector('svg')) {
+        const style = window.getComputedStyle(el);
+        if (style.borderRadius && style.borderRadius !== '0px') {
+          el.setAttribute('data-dy-mini-close', '1');
+        }
+      }
+
+      // Top-right floating "消息 (99+)" pill
+      if (rect.top >= 0 && rect.top < 140 &&
+          rect.right > window.innerWidth * 0.55 &&
+          rect.width >= 60 && rect.width <= 180 &&
+          rect.height >= 24 && rect.height <= 56) {
+        const text = (el.textContent || '').trim();
+        if (text.startsWith('消息')) {
+          el.setAttribute('data-dy-mini-msg', '1');
+        }
       }
     });
   }

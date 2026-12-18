@@ -26,6 +26,28 @@
   transform-origin: center bottom !important;
 }
 
+[data-dy-mini-close="1"] {
+  transform: scale(0.48) !important;
+  transform-origin: left top !important;
+  opacity: 0.42 !important;
+  transition: opacity 0.15s ease !important;
+}
+
+[data-dy-mini-close="1"]:hover {
+  opacity: 1 !important;
+}
+
+[data-dy-mini-msg="1"] {
+  transform: scale(0.65) !important;
+  transform-origin: right top !important;
+  opacity: 0.45 !important;
+  transition: opacity 0.15s ease !important;
+}
+
+[data-dy-mini-msg="1"]:hover {
+  opacity: 1 !important;
+}
+
 /* Shrink danmu (弹幕) cleanly in mini-window mode (both 9:16 and 16:9) */
 @media (max-width: 560px), (max-height: 460px) {
   xg-danmu,
