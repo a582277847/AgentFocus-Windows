@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Douyin Mini Compact UI",
-  "version": "2.6.7",
+  "version": "2.6.8",
   "description": "Live-synced independent UI scaling, 16:9 centering, and custom icon for Douyin mini-windows.",
   "icons": {
     "128": "xiaofeiyu-icon.png",
