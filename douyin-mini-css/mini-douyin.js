@@ -121,17 +121,17 @@
       const rect = el.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
 
-      // Top-left circular close button (typically ~56-72px square with an SVG X and no text)
-      if (rect.left >= 0 && rect.left < 120 &&
-          rect.top >= 0 && rect.top < 120 &&
-          rect.width >= 40 && rect.width <= 96 &&
-          Math.abs(rect.width - rect.height) <= 12 &&
+      // Top-left circular close button (find outermost compact wrapper containing an SVG X and no text)
+      if (rect.left >= 0 && rect.left < 160 &&
+          rect.top >= 0 && rect.top < 160 &&
+          rect.width >= 28 && rect.width <= 120 &&
+          rect.height >= 28 && rect.height <= 120 &&
+          Math.abs(rect.width - rect.height) <= 18 &&
           (el.textContent || '').trim() === '' &&
-          el.querySelector('svg')) {
-        const style = window.getComputedStyle(el);
-        if (style.borderRadius && style.borderRadius !== '0px') {
-          el.setAttribute('data-dy-mini-close', '1');
-        }
+          el.querySelector('svg') &&
+          !el.closest('[data-dy-mini-close="1"]') &&
+          !el.closest('xg-controls')) {
+        el.setAttribute('data-dy-mini-close', '1');
       }
 
       // Top-right floating "消息 (99+)" pill

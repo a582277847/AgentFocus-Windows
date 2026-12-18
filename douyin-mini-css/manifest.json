@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Douyin Mini Compact UI",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Compact UI, 16:9 centering, and custom title/icon for Douyin mini-windows.",
   "content_scripts": [
     {
