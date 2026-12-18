@@ -425,6 +425,11 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    public void CloseDouyinWindowOnExit()
+    {
+        douyinController.ClosePinnedDouyinWindow();
+    }
+
     public void Dispose()
     {
         timer.Stop();

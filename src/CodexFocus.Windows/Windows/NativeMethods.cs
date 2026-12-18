@@ -7,6 +7,7 @@ internal static class NativeMethods
 {
     internal const int SwRestore = 9;
     internal const int SwShow = 5;
+    internal const uint WmClose = 0x0010;
     internal const uint InputMouse = 0;
     internal const uint InputKeyboard = 1;
     internal const uint MouseEventLeftDown = 0x0002;
@@ -38,6 +39,10 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool BringWindowToTop(IntPtr hWnd);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool PostMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
     [DllImport("kernel32.dll")]
     internal static extern uint GetCurrentThreadId();

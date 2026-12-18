@@ -130,6 +130,7 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         pinOverlay.StopTracking();
+        viewModel.CloseDouyinWindowOnExit();
         trayIcon.Visible = false;
         trayIcon.Dispose();
         viewModel.Dispose();

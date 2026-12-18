@@ -259,6 +259,19 @@ public sealed class DouyinController : ICodexFocusActions
         log(ok ? $"已向抖音发送：{label}" : $"发送失败：{label}");
     }
 
+    public void ClosePinnedDouyinWindow()
+    {
+        var handle = pinnedDouyinHandle;
+        if (handle == IntPtr.Zero || !NativeMethods.IsWindowVisible(handle))
+        {
+            return;
+        }
+
+        NativeMethods.PostMessageW(handle, NativeMethods.WmClose, IntPtr.Zero, IntPtr.Zero);
+        pinnedDouyinHandle = IntPtr.Zero;
+        log("已同步关闭抖音小窗");
+    }
+
     public bool SetDouyinTopmost(bool topmost)
     {
         var handle = pinnedDouyinHandle != IntPtr.Zero
