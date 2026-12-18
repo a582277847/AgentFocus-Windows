@@ -19,6 +19,8 @@ internal static class NativeMethods
     internal const ushort VkJ = 0x4A;
     internal const ushort VkOemPlus = 0xBB;
     internal const ushort VkOemMinus = 0xBD;
+    internal const ushort VkOemOpenBrackets = 0xDB;
+    internal const ushort VkOemCloseBrackets = 0xDD;
 
     internal static readonly IntPtr HwndTopMost = new(-1);
     internal static readonly IntPtr HwndNoTopMost = new(-2);

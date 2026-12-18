@@ -109,13 +109,15 @@
                     <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableWindows}" SelectedItem="{Binding SelectedDouyinWindow, Mode=TwoWay}"
                               DisplayMemberPath="Description" Padding="6,4"/>
                 </Grid>
-                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                    <TextBlock Text="抖音画面快捷键：" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#4B5563"/>
-                    <Button Content="清屏开关 (J)" Command="{Binding DouyinClearScreenCommand}"/>
-                    <Button Content="界面缩小 (Alt+-)" Command="{Binding DouyinShrinkUiCommand}"/>
-                    <Button Content="界面放大 (Alt+=)" Command="{Binding DouyinEnlargeUiCommand}"/>
-                    <Button Content="重置缩放 (Alt+0)" Command="{Binding DouyinResetUiCommand}"/>
-                </StackPanel>
+                <WrapPanel Orientation="Horizontal" Margin="0,10,0,0">
+                    <TextBlock Text="抖音画面调节：" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#4B5563"/>
+                    <Button Content="清屏 (J)" Command="{Binding DouyinClearScreenCommand}" MinWidth="72"/>
+                    <Button Content="整体缩小 (Alt+-)" Command="{Binding DouyinShrinkUiCommand}" MinWidth="96"/>
+                    <Button Content="整体放大 (Alt+=)" Command="{Binding DouyinEnlargeUiCommand}" MinWidth="96"/>
+                    <Button Content="底栏缩小 (Alt+[)" Command="{Binding DouyinShrinkCtrlBarCommand}" MinWidth="96"/>
+                    <Button Content="底栏放大 (Alt+])" Command="{Binding DouyinEnlargeCtrlBarCommand}" MinWidth="96"/>
+                    <Button Content="重置 (Alt+0)" Command="{Binding DouyinResetUiCommand}" MinWidth="80"/>
+                </WrapPanel>
             </StackPanel>
         </Border>
 

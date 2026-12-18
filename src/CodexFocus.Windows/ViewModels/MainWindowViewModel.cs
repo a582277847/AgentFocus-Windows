@@ -85,6 +85,8 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         DouyinShrinkUiCommand = new RelayCommand(() => _ = douyinController.SendDouyinShrinkUiAsync());
         DouyinEnlargeUiCommand = new RelayCommand(() => _ = douyinController.SendDouyinEnlargeUiAsync());
         DouyinResetUiCommand = new RelayCommand(() => _ = douyinController.SendDouyinResetUiAsync());
+        DouyinShrinkCtrlBarCommand = new RelayCommand(() => _ = douyinController.SendDouyinShrinkCtrlBarAsync());
+        DouyinEnlargeCtrlBarCommand = new RelayCommand(() => _ = douyinController.SendDouyinEnlargeCtrlBarAsync());
         InstallAntigravityHookCommand = new RelayCommand(InstallAntigravityHook);
 
         RefreshWindowStatus();
@@ -156,6 +158,10 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     public RelayCommand DouyinEnlargeUiCommand { get; }
 
     public RelayCommand DouyinResetUiCommand { get; }
+
+    public RelayCommand DouyinShrinkCtrlBarCommand { get; }
+
+    public RelayCommand DouyinEnlargeCtrlBarCommand { get; }
 
     public RelayCommand InstallAntigravityHookCommand { get; }
 

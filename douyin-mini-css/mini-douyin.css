@@ -22,8 +22,9 @@
 }
 
 [data-dy-mini-controls="1"] {
-  transform: scale(var(--dy-mini-ctrl-scale, 0.82)) !important;
+  transform: scale(var(--dy-mini-ctrl-scale, 0.65)) !important;
   transform-origin: center bottom !important;
+  transition: transform 0.15s ease !important;
 }
 
 [data-dy-mini-close="1"] {

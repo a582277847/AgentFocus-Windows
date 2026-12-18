@@ -16,9 +16,27 @@
       `</svg>`
     );
 
-  let rightScale = 0.62;
-  let bottomScale = 0.68;
+  const STORAGE_KEY = 'dy_mini_ui_scales_v1';
+  let rightScale = 0.52;
+  let bottomScale = 0.65;
   let danmuScale = 0.52;
+  let ctrlScale = 0.65;
+
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    if (saved) {
+      if (typeof saved.rightScale === 'number') rightScale = saved.rightScale;
+      if (typeof saved.bottomScale === 'number') bottomScale = saved.bottomScale;
+      if (typeof saved.danmuScale === 'number') danmuScale = saved.danmuScale;
+      if (typeof saved.ctrlScale === 'number') ctrlScale = saved.ctrlScale;
+    }
+  } catch {}
+
+  function saveScales() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ rightScale, bottomScale, danmuScale, ctrlScale }));
+    } catch {}
+  }
 
   function applyStealthBranding() {
     if (document.title !== CUSTOM_TITLE) {
@@ -39,13 +57,10 @@
 
   function applyScaleVars() {
     const root = document.documentElement.style;
-    const heightLimitedRight = window.innerHeight < 420
-      ? Math.max(0.28, +((window.innerHeight - 54) / 540).toFixed(2))
-      : rightScale;
-    const effectiveRight = Math.min(rightScale, heightLimitedRight);
-    root.setProperty('--dy-mini-right-scale', String(effectiveRight));
+    root.setProperty('--dy-mini-right-scale', String(rightScale));
     root.setProperty('--dy-mini-bottom-scale', String(bottomScale));
     root.setProperty('--dy-mini-danmu-scale', String(danmuScale));
+    root.setProperty('--dy-mini-ctrl-scale', String(ctrlScale));
   }
 
   function clearMarks() {
@@ -151,24 +166,41 @@
     });
   }
 
-  // Hotkeys: Alt + - (smaller UI & danmu), Alt + = (larger UI & danmu), Alt + 0 (reset)
+  // Hotkeys:
+  // Alt + - / Alt + = : shrink / enlarge overall UI (right bar, text, danmu, bottom bar)
+  // Alt + [ / Alt + ] : shrink / enlarge bottom playback control bar independently
+  // Alt + 0           : reset all scales to defaults
   window.addEventListener('keydown', (e) => {
     if (!e.altKey) return;
     if (e.key === '-' || e.key === '_') {
-      rightScale = Math.max(0.4, +(rightScale - 0.06).toFixed(2));
-      bottomScale = Math.max(0.45, +(bottomScale - 0.06).toFixed(2));
+      rightScale = Math.max(0.32, +(rightScale - 0.06).toFixed(2));
+      bottomScale = Math.max(0.4, +(bottomScale - 0.06).toFixed(2));
       danmuScale = Math.max(0.32, +(danmuScale - 0.06).toFixed(2));
+      ctrlScale = Math.max(0.38, +(ctrlScale - 0.06).toFixed(2));
       applyScaleVars();
+      saveScales();
     } else if (e.key === '=' || e.key === '+') {
       rightScale = Math.min(1.0, +(rightScale + 0.06).toFixed(2));
       bottomScale = Math.min(1.0, +(bottomScale + 0.06).toFixed(2));
       danmuScale = Math.min(1.0, +(danmuScale + 0.06).toFixed(2));
+      ctrlScale = Math.min(1.0, +(ctrlScale + 0.06).toFixed(2));
       applyScaleVars();
+      saveScales();
+    } else if (e.key === '[' || e.key === '{') {
+      ctrlScale = Math.max(0.35, +(ctrlScale - 0.07).toFixed(2));
+      applyScaleVars();
+      saveScales();
+    } else if (e.key === ']' || e.key === '}') {
+      ctrlScale = Math.min(1.0, +(ctrlScale + 0.07).toFixed(2));
+      applyScaleVars();
+      saveScales();
     } else if (e.key === '0') {
-      rightScale = 0.62;
-      bottomScale = 0.68;
+      rightScale = 0.52;
+      bottomScale = 0.65;
       danmuScale = 0.52;
+      ctrlScale = 0.65;
       applyScaleVars();
+      saveScales();
     }
   });
 

@@ -229,6 +229,16 @@ public sealed class DouyinController : ICodexFocusActions
         await SendDouyinShortcutAsync(NativeMethods.Vk0, withAlt: true, "重置界面缩放 (Alt+0)").ConfigureAwait(false);
     }
 
+    public async Task SendDouyinShrinkCtrlBarAsync()
+    {
+        await SendDouyinShortcutAsync(NativeMethods.VkOemOpenBrackets, withAlt: true, "底栏缩小 (Alt+[)").ConfigureAwait(false);
+    }
+
+    public async Task SendDouyinEnlargeCtrlBarAsync()
+    {
+        await SendDouyinShortcutAsync(NativeMethods.VkOemCloseBrackets, withAlt: true, "底栏放大 (Alt+])").ConfigureAwait(false);
+    }
+
     private async Task SendDouyinShortcutAsync(ushort vk, bool withAlt, string label)
     {
         var douyin = FindDouyinWindow();
