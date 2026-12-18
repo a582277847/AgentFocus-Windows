@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Douyin Mini Compact UI",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "description": "Live-synced independent UI scaling, 16:9 centering, and chibi whale-girl icon for Douyin mini-windows.",
   "icons": {
     "64": "xiaofeiyu-icon.png"

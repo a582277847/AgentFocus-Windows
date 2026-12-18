@@ -1,5 +1,9 @@
 # AgentFocus-Windows（反重力 Antigravity + GPT/Codex 抖音小窗自动切换）
 
+<p align="center">
+  <img src="./docs/assets/agent-focus-meme.jpg" alt="AgentFocus-Windows" width="380" />
+</p>
+
 > 基于开源项目 [Xhuiz/CodexFocus-Windows](https://github.com/Xhuiz/CodexFocus-Windows) 与原版 [GeniusMarker/CodexFocus](https://github.com/GeniusMarker/CodexFocus) 深度改造，新增 **Google Antigravity（反重力）** 与 **GPT / Codex Desktop** 双引擎支持、低内存 Edge 抖音小窗、不抢鼠标控制、标题栏悬浮置顶图钉及系统托盘常驻。
 
 > [!IMPORTANT]
