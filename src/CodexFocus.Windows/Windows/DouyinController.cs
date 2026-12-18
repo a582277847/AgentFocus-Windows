@@ -44,12 +44,14 @@ public sealed class DouyinController : ICodexFocusActions
         log($"已绑定抖音窗口：{match.Description}");
     }
 
-    public void SyncPipSingleWindowMode()
+    public void SyncPipSingleWindowMode(IReadOnlyList<WindowMatch>? snapshot = null)
     {
+        var windows = snapshot ?? windowActivator.EnumerateWindows();
+
         if (pinnedDouyinHandle == IntPtr.Zero)
         {
             // Auto-adopt an already-open Douyin Edge mini-window (e.g., after app restart)
-            var existingMini = windowActivator.EnumerateWindows()
+            var existingMini = windows
                 .FirstOrDefault(w =>
                     w.ProcessId != Environment.ProcessId &&
                     string.Equals(w.ProcessName, "msedge", StringComparison.OrdinalIgnoreCase) &&
@@ -73,7 +75,7 @@ public sealed class DouyinController : ICodexFocusActions
 
         // Edge Document Picture-in-Picture windows are always WS_EX_TOPMOST msedge windows
         // (or titled "画中画" / "Picture-in-Picture" / "douyin.com").
-        var pipCandidate = FindPipWindowCandidate();
+        var pipCandidate = FindPipWindowCandidate(windows);
 
         if (pipCandidate is not null)
         {
@@ -102,76 +104,10 @@ public sealed class DouyinController : ICodexFocusActions
         }
     }
 
-    public async Task ToggleSinglePipWindowAsync()
+    private WindowMatch? FindPipWindowCandidate(IReadOnlyList<WindowMatch>? snapshot = null)
     {
-        if (pinnedDouyinHandle == IntPtr.Zero)
-        {
-            var found = FindDouyinWindow();
-            if (found is not null)
-            {
-                PinDouyinWindow(found);
-            }
-            else
-            {
-                log("未找到抖音窗口，请先打开或绑定抖音小窗");
-                return;
-            }
-        }
-
-        // If PiP window is already open, toggle showing/hiding the parent window
-        var existingPip = FindPipWindowCandidate();
-        if (existingPip is not null)
-        {
-            pipDouyinHandle = existingPip.Handle;
-            if (!NativeMethods.IsIconic(pinnedDouyinHandle))
-            {
-                NativeMethods.ShowWindow(pinnedDouyinHandle, NativeMethods.SwMinimize);
-                parentMinimizedForPip = true;
-                log("已收起原抖音窗口，只保留纯净视频小窗");
-            }
-            else
-            {
-                NativeMethods.ShowWindow(pinnedDouyinHandle, NativeMethods.SwRestore);
-                parentMinimizedForPip = false;
-                log("已恢复显示原抖音窗口");
-            }
-
-            return;
-        }
-
-        // Otherwise activate Douyin, send 'U' to trigger PiP, and auto-minimize parent when PiP appears
-        var parent = windowActivator.FindByHandle(pinnedDouyinHandle);
-        if (parent is null)
-        {
-            log("原抖音窗口已关闭");
-            return;
-        }
-
-        windowActivator.Activate(parent, settings.DouyinAlwaysOnTop);
-        await Task.Delay(120).ConfigureAwait(false);
-        windowActivator.SendKey(NativeMethods.VkU, withAlt: false);
-        log("已尝试触发抖音画中画 (U)...");
-
-        for (var i = 0; i < 12; i++)
-        {
-            await Task.Delay(150).ConfigureAwait(false);
-            var pip = FindPipWindowCandidate();
-            if (pip is not null)
-            {
-                pipDouyinHandle = pip.Handle;
-                NativeMethods.ShowWindow(pinnedDouyinHandle, NativeMethods.SwMinimize);
-                parentMinimizedForPip = true;
-                log($"已进入纯净单窗模式（{pip.Description}），原窗口已收起");
-                return;
-            }
-        }
-
-        log("提示：如未自动弹出画中画，请在抖音画面内按一下 U 键，弹出后会自动收起原窗口");
-    }
-
-    private WindowMatch? FindPipWindowCandidate()
-    {
-        return windowActivator.EnumerateWindows()
+        var windows = snapshot ?? windowActivator.EnumerateWindows();
+        return windows
             .FirstOrDefault(w =>
             {
                 if (w.Handle == pinnedDouyinHandle || w.ProcessId == Environment.ProcessId)
@@ -205,7 +141,7 @@ public sealed class DouyinController : ICodexFocusActions
             });
     }
 
-    public WindowMatch? FindDouyinWindow()
+    public WindowMatch? FindDouyinWindow(IReadOnlyList<WindowMatch>? snapshot = null)
     {
         if (pipDouyinHandle != IntPtr.Zero)
         {
@@ -229,7 +165,9 @@ public sealed class DouyinController : ICodexFocusActions
             pinnedDouyinHandle = IntPtr.Zero;
         }
 
-        return windowActivator.FindFirst(settings.DouyinWindowKeywords, allowTitleMatch: true);
+        return snapshot is not null
+            ? windowActivator.FindFirst(snapshot, settings.DouyinWindowKeywords, allowTitleMatch: true)
+            : windowActivator.FindFirst(settings.DouyinWindowKeywords, allowTitleMatch: true);
     }
 
     public async Task ResumeDouyinAsync(CancellationToken cancellationToken)
@@ -439,31 +377,6 @@ public sealed class DouyinController : ICodexFocusActions
                 return;
             }
         }
-    }
-
-    public async Task SendDouyinShrinkUiAsync()
-    {
-        await SendDouyinShortcutAsync(NativeMethods.VkOemMinus, withAlt: true, "界面缩小 (Alt+-)").ConfigureAwait(false);
-    }
-
-    public async Task SendDouyinEnlargeUiAsync()
-    {
-        await SendDouyinShortcutAsync(NativeMethods.VkOemPlus, withAlt: true, "界面放大 (Alt+=)").ConfigureAwait(false);
-    }
-
-    public async Task SendDouyinResetUiAsync()
-    {
-        await SendDouyinShortcutAsync(NativeMethods.Vk0, withAlt: true, "重置界面缩放 (Alt+0)").ConfigureAwait(false);
-    }
-
-    public async Task SendDouyinShrinkCtrlBarAsync()
-    {
-        await SendDouyinShortcutAsync(NativeMethods.VkOemOpenBrackets, withAlt: true, "底栏缩小 (Alt+[)").ConfigureAwait(false);
-    }
-
-    public async Task SendDouyinEnlargeCtrlBarAsync()
-    {
-        await SendDouyinShortcutAsync(NativeMethods.VkOemCloseBrackets, withAlt: true, "底栏放大 (Alt+])").ConfigureAwait(false);
     }
 
     private async Task SendDouyinShortcutAsync(ushort vk, bool withAlt, string label)

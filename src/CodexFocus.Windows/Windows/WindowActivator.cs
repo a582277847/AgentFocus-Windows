@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -24,6 +25,9 @@ public sealed record WindowMatch(
 
 public sealed class WindowActivator
 {
+    private static readonly ConcurrentDictionary<uint, (string Name, long ExpiresTick)> ProcessNameCache = new();
+    private const long ProcessCacheTtlMs = 10_000;
+
     public WindowMatch? FindFirst(IReadOnlyList<string> processNames)
     {
         return FindFirst(processNames, allowTitleMatch: false);
@@ -32,6 +36,11 @@ public sealed class WindowActivator
     public WindowMatch? FindFirst(IReadOnlyList<string> keywords, bool allowTitleMatch)
     {
         return WindowMatcher.SelectBest(EnumerateWindows(), keywords, Environment.ProcessId, allowTitleMatch);
+    }
+
+    public WindowMatch? FindFirst(IReadOnlyList<WindowMatch> snapshot, IReadOnlyList<string> keywords, bool allowTitleMatch)
+    {
+        return WindowMatcher.SelectBest(snapshot, keywords, Environment.ProcessId, allowTitleMatch);
     }
 
     public WindowMatch? FindByHandle(IntPtr handle)
@@ -394,19 +403,34 @@ public sealed class WindowActivator
 
     private static string TryGetProcessName(uint processId)
     {
+        var now = Environment.TickCount64;
+        if (ProcessNameCache.TryGetValue(processId, out var cached) && cached.ExpiresTick > now)
+        {
+            return cached.Name;
+        }
+
+        string name;
         try
         {
             using var process = Process.GetProcessById((int)processId);
-            return process.ProcessName;
+            name = process.ProcessName;
         }
         catch (ArgumentException)
         {
-            return "";
+            name = "";
         }
         catch (InvalidOperationException)
         {
-            return "";
+            name = "";
         }
+
+        if (ProcessNameCache.Count > 512)
+        {
+            ProcessNameCache.Clear();
+        }
+
+        ProcessNameCache[processId] = (name, now + ProcessCacheTtlMs);
+        return name;
     }
 
 }

@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using CodexFocus.Windows.Windows;
@@ -9,11 +10,22 @@ namespace CodexFocus.Windows;
 
 public partial class DouyinPinOverlayWindow : Window
 {
+    private static readonly SolidColorBrush PinnedBg = Freeze(new SolidColorBrush(MediaColor.FromRgb(37, 99, 235)));
+    private static readonly SolidColorBrush PinnedHoverBg = Freeze(new SolidColorBrush(MediaColor.FromRgb(29, 78, 216)));
+    private static readonly SolidColorBrush UnpinnedBg = Freeze(new SolidColorBrush(MediaColor.FromArgb(1, 255, 255, 255)));
+    private static readonly SolidColorBrush UnpinnedHoverBg = Freeze(new SolidColorBrush(MediaColor.FromArgb(40, 0, 0, 0)));
+    private static readonly SolidColorBrush WhiteBrush = Freeze(new SolidColorBrush(Colors.White));
+    private static readonly SolidColorBrush GrayBrush = Freeze(new SolidColorBrush(MediaColor.FromRgb(75, 85, 99)));
+
     private readonly Func<IntPtr> getDouyinHandle;
     private readonly Func<bool> getIsTopmost;
     private readonly Action toggleTopmost;
     private readonly DispatcherTimer syncTimer;
     private bool isHovered;
+    private bool? renderedTopmost;
+    private bool? renderedHovered;
+    private IntPtr lastForeground;
+    private IntPtr lastTargetHandle;
 
     public DouyinPinOverlayWindow(
         Func<IntPtr> getDouyinHandle,
@@ -27,7 +39,7 @@ public partial class DouyinPinOverlayWindow : Window
 
         syncTimer = new DispatcherTimer
         {
-            Interval = TimeSpan.FromMilliseconds(60)
+            Interval = TimeSpan.FromMilliseconds(80)
         };
         syncTimer.Tick += SyncTimer_Tick;
         syncTimer.Start();
@@ -60,7 +72,7 @@ public partial class DouyinPinOverlayWindow : Window
 
         var isTopmost = getIsTopmost();
         var foreground = NativeMethods.GetForegroundWindow();
-        var selfHandle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        var selfHandle = new WindowInteropHelper(this).Handle;
         var shouldShow = isTopmost || foreground == handle || (selfHandle != IntPtr.Zero && foreground == selfHandle);
 
         if (!shouldShow)
@@ -77,39 +89,42 @@ public partial class DouyinPinOverlayWindow : Window
         var scaleX = dpi.DpiScaleX <= 0 ? 1.0 : dpi.DpiScaleX;
         var scaleY = dpi.DpiScaleY <= 0 ? 1.0 : dpi.DpiScaleY;
 
-        // Place right next to the minimize button on Edge app-mode title bar
         var targetLeft = (rect.Right / scaleX) - 174;
         var targetTop = (rect.Top / scaleY) + 3;
-
-        if (Math.Abs(Left - targetLeft) > 0.5)
+        var moved = Math.Abs(Left - targetLeft) > 0.5 || Math.Abs(Top - targetTop) > 0.5;
+        if (moved)
         {
             Left = targetLeft;
-        }
-
-        if (Math.Abs(Top - targetTop) > 0.5)
-        {
             Top = targetTop;
         }
 
-        UpdateVisualState(isTopmost);
+        var stateChanged = renderedTopmost != isTopmost || renderedHovered != isHovered;
+        if (stateChanged)
+        {
+            UpdateVisualState(isTopmost);
+        }
 
-        if (!IsVisible)
+        var justShown = !IsVisible;
+        if (justShown)
         {
             Show();
         }
 
-        KeepAboveDouyin(selfHandle);
+        if (justShown || stateChanged || moved || foreground != lastForeground || handle != lastTargetHandle)
+        {
+            lastForeground = foreground;
+            lastTargetHandle = handle;
+            KeepAboveDouyin(selfHandle);
+        }
     }
 
-    private void KeepAboveDouyin(IntPtr selfHandle)
+    private static void KeepAboveDouyin(IntPtr selfHandle)
     {
         if (selfHandle == IntPtr.Zero)
         {
             return;
         }
 
-        // First ensure we are in the topmost band, then HWND_TOP (IntPtr.Zero) moves us
-        // above any other topmost window (including the newly-topmost Douyin Edge window).
         NativeMethods.SetWindowPos(
             selfHandle,
             NativeMethods.HwndTopMost,
@@ -130,20 +145,19 @@ public partial class DouyinPinOverlayWindow : Window
 
     private void UpdateVisualState(bool isTopmost)
     {
+        renderedTopmost = isTopmost;
+        renderedHovered = isHovered;
+
         if (isTopmost)
         {
-            PinBorder.Background = new SolidColorBrush(isHovered
-                ? MediaColor.FromRgb(29, 78, 216)
-                : MediaColor.FromRgb(37, 99, 235));
-            PinPath.Fill = new SolidColorBrush(Colors.White);
+            PinBorder.Background = isHovered ? PinnedHoverBg : PinnedBg;
+            PinPath.Fill = WhiteBrush;
             PinBorder.ToolTip = "抖音小窗已置顶（点击取消置顶）";
         }
         else
         {
-            PinBorder.Background = new SolidColorBrush(isHovered
-                ? MediaColor.FromArgb(40, 0, 0, 0)
-                : MediaColor.FromArgb(1, 255, 255, 255));
-            PinPath.Fill = new SolidColorBrush(MediaColor.FromRgb(75, 85, 99));
+            PinBorder.Background = isHovered ? UnpinnedHoverBg : UnpinnedBg;
+            PinPath.Fill = GrayBrush;
             PinBorder.ToolTip = "点击置顶抖音小窗";
         }
     }
@@ -153,8 +167,7 @@ public partial class DouyinPinOverlayWindow : Window
         e.Handled = true;
         toggleTopmost();
         UpdateVisualState(getIsTopmost());
-        var selfHandle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
-        KeepAboveDouyin(selfHandle);
+        KeepAboveDouyin(new WindowInteropHelper(this).Handle);
     }
 
     private void PinBorder_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
@@ -167,5 +180,11 @@ public partial class DouyinPinOverlayWindow : Window
     {
         isHovered = false;
         UpdateVisualState(getIsTopmost());
+    }
+
+    private static SolidColorBrush Freeze(SolidColorBrush brush)
+    {
+        brush.Freeze();
+        return brush;
     }
 }

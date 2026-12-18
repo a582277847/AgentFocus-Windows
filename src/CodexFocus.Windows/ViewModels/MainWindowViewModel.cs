@@ -17,6 +17,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     private readonly AntigravityHookInstaller antigravityHookInstaller = new();
     private readonly DebugFileLogger logger = new();
     private readonly DispatcherTimer timer = new();
+    private readonly DispatcherTimer saveDebounceTimer = new();
     private readonly WindowActivator windowActivator = new();
     private readonly LocalUiConfigServer uiConfigServer;
     private readonly ThreadSafeLogBuffer logBuffer;
@@ -26,6 +27,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     private CodexActivityMonitor antigravityMonitor;
     private DouyinController douyinController;
     private bool tickRunning;
+    private int tickCounter;
     private string statusText = "初始化中";
     private string antigravityWindowText = "未检测";
     private string codexWindowText = "未检测";
@@ -68,6 +70,12 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         uiConfigServer = new LocalUiConfigServer(() => settings, AddLog);
         uiConfigServer.Start();
         timer.Tick += TimerOnTick;
+        saveDebounceTimer.Interval = TimeSpan.FromMilliseconds(350);
+        saveDebounceTimer.Tick += (_, _) =>
+        {
+            saveDebounceTimer.Stop();
+            settingsStore.Save(settings);
+        };
 
         StartCommand = new RelayCommand(StartMonitoring, () => !IsMonitoring);
         StopCommand = new RelayCommand(StopMonitoring, () => IsMonitoring);
@@ -87,11 +95,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         DouyinClearScreenCommand = new RelayCommand(() => _ = douyinController.SendDouyinClearScreenAsync());
         DouyinMiniPlayerCommand = new RelayCommand(() => _ = douyinController.SendDouyinMiniPlayerAsync());
         ToggleSinglePipWindowCommand = new RelayCommand(TogglePureVideoMode);
-        DouyinShrinkUiCommand = new RelayCommand(() => _ = douyinController.SendDouyinShrinkUiAsync());
-        DouyinEnlargeUiCommand = new RelayCommand(() => _ = douyinController.SendDouyinEnlargeUiAsync());
         DouyinResetUiCommand = new RelayCommand(ResetCurrentOrientationUiProfile);
-        DouyinShrinkCtrlBarCommand = new RelayCommand(() => _ = douyinController.SendDouyinShrinkCtrlBarAsync());
-        DouyinEnlargeCtrlBarCommand = new RelayCommand(() => _ = douyinController.SendDouyinEnlargeCtrlBarAsync());
         InstallAntigravityHookCommand = new RelayCommand(InstallAntigravityHook);
 
         RefreshWindowStatus();
@@ -162,15 +166,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
 
     public RelayCommand ToggleSinglePipWindowCommand { get; }
 
-    public RelayCommand DouyinShrinkUiCommand { get; }
-
-    public RelayCommand DouyinEnlargeUiCommand { get; }
-
     public RelayCommand DouyinResetUiCommand { get; }
-
-    public RelayCommand DouyinShrinkCtrlBarCommand { get; }
-
-    public RelayCommand DouyinEnlargeCtrlBarCommand { get; }
 
     public RelayCommand InstallAntigravityHookCommand { get; }
 
@@ -220,7 +216,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
             {
                 settings.DouyinCustomTitle = next;
                 OnPropertyChanged();
-                settingsStore.Save(settings);
+                ScheduleSettingsSave();
             }
         }
     }
@@ -241,7 +237,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
                 ActiveUiProfile.RightScale = scaled;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(ActiveRightScaleLabel));
-                settingsStore.Save(settings);
+                ScheduleSettingsSave();
             }
         }
     }
@@ -260,7 +256,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
                 ActiveUiProfile.BottomScale = scaled;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(ActiveBottomScaleLabel));
-                settingsStore.Save(settings);
+                ScheduleSettingsSave();
             }
         }
     }
@@ -279,7 +275,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
                 ActiveUiProfile.ControlScale = scaled;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(ActiveControlScaleLabel));
-                settingsStore.Save(settings);
+                ScheduleSettingsSave();
             }
         }
     }
@@ -298,7 +294,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
                 ActiveUiProfile.DanmuScale = scaled;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(ActiveDanmuScaleLabel));
-                settingsStore.Save(settings);
+                ScheduleSettingsSave();
             }
         }
     }
@@ -445,6 +441,12 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void ScheduleSettingsSave()
+    {
+        saveDebounceTimer.Stop();
+        saveDebounceTimer.Start();
+    }
+
     public void CloseDouyinWindowOnExit()
     {
         douyinController.ClosePinnedDouyinWindow();
@@ -453,6 +455,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         timer.Stop();
+        saveDebounceTimer.Stop();
         uiConfigServer.Dispose();
     }
 
@@ -542,20 +545,33 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         tickRunning = true;
         try
         {
-            if (settings.MonitorAntigravity)
-            {
-                await antigravityMonitor.TickAsync(CancellationToken.None);
-            }
+            var shouldRefreshLabels = (++tickCounter % 4) == 0;
+            var monitorAg = settings.MonitorAntigravity;
+            var monitorCx = settings.MonitorCodex;
 
-            if (settings.MonitorCodex)
+            var snapshot = await Task.Run(async () =>
             {
-                await codexMonitor.TickAsync(CancellationToken.None);
-            }
+                if (monitorAg)
+                {
+                    await antigravityMonitor.TickAsync(CancellationToken.None).ConfigureAwait(false);
+                }
 
-            douyinController.SyncPipSingleWindowMode();
-            douyinController.SyncDouyinAspectRatioIfResized();
+                if (monitorCx)
+                {
+                    await codexMonitor.TickAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+
+                var windows = windowActivator.EnumerateWindows();
+                douyinController.SyncPipSingleWindowMode(windows);
+                douyinController.SyncDouyinAspectRatioIfResized();
+                return shouldRefreshLabels ? windows : null;
+            });
+
             UpdateCombinedStatusText();
-            RefreshWindowStatus();
+            if (snapshot is not null)
+            {
+                RefreshWindowStatus(snapshot);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -624,11 +640,12 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         AddLog("设置已保存");
     }
 
-    private void RefreshWindowStatus()
+    private void RefreshWindowStatus(IReadOnlyList<WindowMatch>? snapshot = null)
     {
-        var antigravity = windowActivator.FindFirst(settings.AntigravityWindowKeywords, allowTitleMatch: false);
-        var codex = windowActivator.FindFirst(settings.CodexWindowKeywords, allowTitleMatch: false);
-        var douyin = douyinController.FindDouyinWindow();
+        var windows = snapshot ?? windowActivator.EnumerateWindows();
+        var antigravity = windowActivator.FindFirst(windows, settings.AntigravityWindowKeywords, allowTitleMatch: false);
+        var codex = windowActivator.FindFirst(windows, settings.CodexWindowKeywords, allowTitleMatch: false);
+        var douyin = douyinController.FindDouyinWindow(windows);
         AntigravityWindowText = antigravity?.Description ?? "未找到反重力窗口";
         CodexWindowText = codex?.Description ?? "未找到 GPT / Codex 窗口";
         DouyinWindowText = douyin is null
