@@ -10,10 +10,11 @@
   }
 
   function clearMarks() {
-    document.querySelectorAll('[data-dy-mini-right],[data-dy-mini-bottom],[data-dy-mini-controls]').forEach(el => {
+    document.querySelectorAll('[data-dy-mini-right],[data-dy-mini-bottom],[data-dy-mini-controls],[data-dy-mini-landscape-video]').forEach(el => {
       el.removeAttribute('data-dy-mini-right');
       el.removeAttribute('data-dy-mini-bottom');
       el.removeAttribute('data-dy-mini-controls');
+      el.removeAttribute('data-dy-mini-landscape-video');
     });
   }
 
@@ -68,9 +69,18 @@
       }
     });
 
-    // 3. Fallback heuristic for obfuscated DOM: absolute overlay on right edge or bottom-left
+    // 3. Fallback heuristic for obfuscated DOM: controls & landscape video centering
     document.querySelectorAll('xg-controls').forEach(ctrl => {
       ctrl.setAttribute('data-dy-mini-controls', '1');
+    });
+
+    const isLandscapeMini = window.innerWidth > window.innerHeight && window.innerHeight <= 460;
+    document.querySelectorAll('xg-video-container').forEach(vc => {
+      if (isLandscapeMini) {
+        vc.setAttribute('data-dy-mini-landscape-video', '1');
+      } else {
+        vc.removeAttribute('data-dy-mini-landscape-video');
+      }
     });
   }
 
