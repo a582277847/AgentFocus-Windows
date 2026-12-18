@@ -1,7 +1,40 @@
 (() => {
   const MAX_MINI_WIDTH = 560;
+  const CUSTOM_TITLE = '赛博监工台 · AI 算力流监视器';
+  // Minimalist dark dev-console icon with an abstract cyan/purple orbit + terminal spark
+  const CUSTOM_FAVICON_SVG =
+    'data:image/svg+xml,' +
+    encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">` +
+      `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
+      `<stop offset="0%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#A855F7"/>` +
+      `</linearGradient></defs>` +
+      `<rect x="2" y="2" width="60" height="60" rx="14" fill="#0F172A" stroke="url(#g)" stroke-width="3"/>` +
+      `<ellipse cx="32" cy="32" rx="20" ry="9" fill="none" stroke="url(#g)" stroke-width="3" transform="rotate(-24 32 32)"/>` +
+      `<circle cx="32" cy="32" r="5.5" fill="#F8FAFC"/>` +
+      `<circle cx="48" cy="24" r="3.5" fill="#38BDF8"/>` +
+      `</svg>`
+    );
+
   let rightScale = 0.62;
   let bottomScale = 0.68;
+
+  function applyStealthBranding() {
+    if (document.title !== CUSTOM_TITLE) {
+      document.title = CUSTOM_TITLE;
+    }
+
+    const existing = document.querySelector('link[data-dy-mini-icon="1"]');
+    if (!existing) {
+      document.querySelectorAll('link[rel*="icon"]').forEach(el => el.remove());
+      const link = document.createElement('link');
+      link.rel = 'icon';
+      link.type = 'image/svg+xml';
+      link.href = CUSTOM_FAVICON_SVG;
+      link.setAttribute('data-dy-mini-icon', '1');
+      (document.head || document.documentElement).appendChild(link);
+    }
+  }
 
   function applyScaleVars() {
     const root = document.documentElement.style;
@@ -40,6 +73,8 @@
   }
 
   function scanAndCompact() {
+    applyStealthBranding();
+
     if (window.innerWidth > MAX_MINI_WIDTH) {
       clearMarks();
       return;
