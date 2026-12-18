@@ -16,6 +16,8 @@ public sealed class DouyinController : ICodexFocusActions
     private int lastObservedDouyinWidth;
     private int lastObservedDouyinHeight;
     private IntPtr pinnedDouyinHandle = IntPtr.Zero;
+    private IntPtr pipDouyinHandle = IntPtr.Zero;
+    private bool parentMinimizedForPip;
 
     public DouyinController(WindowActivator windowActivator, AppSettings settings, Action<string>? log = null)
     {
@@ -24,13 +26,15 @@ public sealed class DouyinController : ICodexFocusActions
         this.log = log ?? (_ => { });
     }
 
-    public IntPtr PinnedDouyinHandle => pinnedDouyinHandle;
+    public IntPtr PinnedDouyinHandle => pipDouyinHandle != IntPtr.Zero ? pipDouyinHandle : pinnedDouyinHandle;
 
     public void PinDouyinWindow(WindowMatch? match)
     {
         if (match is null)
         {
             pinnedDouyinHandle = IntPtr.Zero;
+            pipDouyinHandle = IntPtr.Zero;
+            parentMinimizedForPip = false;
             return;
         }
 
@@ -40,8 +44,62 @@ public sealed class DouyinController : ICodexFocusActions
         log($"已绑定抖音窗口：{match.Description}");
     }
 
+    public void SyncPipSingleWindowMode()
+    {
+        if (pinnedDouyinHandle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        // Check if a Document Picture-in-Picture window for Douyin exists (Edge titles it "https://www.douyin.com" or similar URL)
+        var pipCandidate = windowActivator.EnumerateWindows()
+            .FirstOrDefault(w =>
+                w.Handle != pinnedDouyinHandle &&
+                w.ProcessId != Environment.ProcessId &&
+                string.Equals(w.ProcessName, "msedge", StringComparison.OrdinalIgnoreCase) &&
+                w.Title.Contains("douyin.com", StringComparison.OrdinalIgnoreCase) &&
+                !w.Title.Contains("Microsoft", StringComparison.OrdinalIgnoreCase));
+
+        if (pipCandidate is not null)
+        {
+            if (pipDouyinHandle != pipCandidate.Handle)
+            {
+                pipDouyinHandle = pipCandidate.Handle;
+                log("检测到抖音画中画小窗（按 U），已自动收起原窗口，只保留单个视频小窗");
+            }
+
+            if (!NativeMethods.IsIconic(pinnedDouyinHandle))
+            {
+                NativeMethods.ShowWindow(pinnedDouyinHandle, NativeMethods.SwMinimize);
+                parentMinimizedForPip = true;
+            }
+        }
+        else if (pipDouyinHandle != IntPtr.Zero)
+        {
+            pipDouyinHandle = IntPtr.Zero;
+            if (parentMinimizedForPip && NativeMethods.IsWindowVisible(pinnedDouyinHandle))
+            {
+                NativeMethods.ShowWindow(pinnedDouyinHandle, NativeMethods.SwRestore);
+                log("画中画小窗已关闭，已恢复原抖音窗口");
+            }
+
+            parentMinimizedForPip = false;
+        }
+    }
+
     public WindowMatch? FindDouyinWindow()
     {
+        if (pipDouyinHandle != IntPtr.Zero)
+        {
+            var pip = windowActivator.FindByHandle(pipDouyinHandle);
+            if (pip is not null)
+            {
+                return pip;
+            }
+
+            pipDouyinHandle = IntPtr.Zero;
+        }
+
         if (pinnedDouyinHandle != IntPtr.Zero)
         {
             var pinned = windowActivator.FindByHandle(pinnedDouyinHandle);
@@ -261,15 +319,20 @@ public sealed class DouyinController : ICodexFocusActions
 
     public void ClosePinnedDouyinWindow()
     {
-        var handle = pinnedDouyinHandle;
-        if (handle == IntPtr.Zero || !NativeMethods.IsWindowVisible(handle))
+        if (pipDouyinHandle != IntPtr.Zero && NativeMethods.IsWindowVisible(pipDouyinHandle))
         {
-            return;
+            NativeMethods.PostMessageW(pipDouyinHandle, NativeMethods.WmClose, IntPtr.Zero, IntPtr.Zero);
+            pipDouyinHandle = IntPtr.Zero;
         }
 
-        NativeMethods.PostMessageW(handle, NativeMethods.WmClose, IntPtr.Zero, IntPtr.Zero);
-        pinnedDouyinHandle = IntPtr.Zero;
-        log("已同步关闭抖音小窗");
+        var handle = pinnedDouyinHandle;
+        if (handle != IntPtr.Zero)
+        {
+            NativeMethods.PostMessageW(handle, NativeMethods.WmClose, IntPtr.Zero, IntPtr.Zero);
+            pinnedDouyinHandle = IntPtr.Zero;
+            parentMinimizedForPip = false;
+            log("已同步关闭抖音小窗");
+        }
     }
 
     public bool SetDouyinTopmost(bool topmost)

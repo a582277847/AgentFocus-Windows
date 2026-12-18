@@ -532,6 +532,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
                 await codexMonitor.TickAsync(CancellationToken.None);
             }
 
+            douyinController.SyncPipSingleWindowMode();
             douyinController.SyncDouyinAspectRatioIfResized();
             UpdateCombinedStatusText();
             RefreshWindowStatus();

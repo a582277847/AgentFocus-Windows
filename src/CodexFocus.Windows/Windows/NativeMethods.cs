@@ -5,6 +5,7 @@ namespace CodexFocus.Windows.Windows;
 
 internal static class NativeMethods
 {
+    internal const int SwMinimize = 6;
     internal const int SwRestore = 9;
     internal const int SwShow = 5;
     internal const uint WmClose = 0x0010;
