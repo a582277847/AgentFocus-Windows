@@ -17,7 +17,7 @@ public partial class App : System.Windows.Application
         singleInstanceMutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out var createdNew);
         if (!createdNew)
         {
-            // Signal the already-running instance to restore & focus its window, then exit cleanly.
+            // Signal the already-running instance to restore & focus its window, then exit immediately.
             try
             {
                 using var existingEvent = EventWaitHandle.OpenExisting(ShowWindowEventName);
@@ -27,7 +27,8 @@ public partial class App : System.Windows.Application
             {
             }
 
-            Shutdown(0);
+            singleInstanceMutex.Dispose();
+            Environment.Exit(0);
             return;
         }
 
