@@ -239,7 +239,7 @@ public sealed class DouyinController : ICodexFocusActions
         var win = embeddedWindow;
         if (win is not null)
         {
-            var hwnd = await InvokeOnUiAsync(() =>
+            var (hwnd, title) = await InvokeOnUiAsync(() =>
             {
                 if (win.WindowState == System.Windows.WindowState.Minimized)
                 {
@@ -248,12 +248,12 @@ public sealed class DouyinController : ICodexFocusActions
 
                 win.Show();
                 win.Activate();
-                return win.WindowHandle;
+                return (win.WindowHandle, win.Title ?? "内置抖音小窗");
             }).ConfigureAwait(false);
 
             if (hwnd != IntPtr.Zero)
             {
-                windowActivator.Activate(new WindowMatch(hwnd, win.Title, "内置小窗", 0, 0, 360, 640, Environment.ProcessId), settings.DouyinAlwaysOnTop);
+                windowActivator.Activate(new WindowMatch(hwnd, title, "内置小窗", 0, 0, 360, 640, Environment.ProcessId), settings.DouyinAlwaysOnTop);
             }
 
             if (currentActionId != actionId)

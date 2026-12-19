@@ -649,9 +649,9 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
                 RefreshWindowStatus(snapshot);
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex)
         {
-            AddLog($"监听失败：{ex.Message}");
+            AddLog($"监听异常：{ex.Message}");
         }
         finally
         {
