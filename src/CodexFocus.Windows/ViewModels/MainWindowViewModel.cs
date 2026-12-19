@@ -487,6 +487,25 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         douyinController.ClosePinnedDouyinWindow();
     }
 
+    public bool IsDouyinWindowVisible => douyinController.IsDouyinWindowVisible;
+
+    public void ToggleDouyinWindowVisibility()
+    {
+        douyinController.ToggleDouyinWindowVisibility();
+    }
+
+    public void ToggleMonitoring()
+    {
+        if (IsMonitoring)
+        {
+            StopMonitoring();
+        }
+        else
+        {
+            StartMonitoring();
+        }
+    }
+
     public void Dispose()
     {
         timer.Stop();

@@ -42,15 +42,47 @@ public partial class MainWindow : Window
         }
 
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("显示主窗口", null, (_, _) => Dispatcher.Invoke(RestoreFromTray));
-        menu.Items.Add("重置关闭提示", null, (_, _) => Dispatcher.Invoke(() => viewModel.CloseBehavior = "Ask"));
+        var showMainItem = new Forms.ToolStripMenuItem("显示主窗口", null, (_, _) => Dispatcher.Invoke(RestoreFromTray));
+        var toggleMonitorItem = new Forms.ToolStripMenuItem("监听中（点击暂停）", null, (_, _) => Dispatcher.Invoke(() => viewModel.ToggleMonitoring()));
+        var toggleDouyinItem = new Forms.ToolStripMenuItem("隐藏/显示抖音小窗", null, (_, _) => Dispatcher.Invoke(() => viewModel.ToggleDouyinWindowVisibility()));
+        var portraitItem = new Forms.ToolStripMenuItem("切换 9:16 竖屏", null, (_, _) => Dispatcher.Invoke(() => viewModel.SetPortraitRatioCommand.Execute(null)));
+        var landscapeItem = new Forms.ToolStripMenuItem("切换 16:9 横屏", null, (_, _) => Dispatcher.Invoke(() => viewModel.SetLandscapeRatioCommand.Execute(null)));
+        var topmostItem = new Forms.ToolStripMenuItem("小窗置顶", null, (_, _) => Dispatcher.Invoke(() => viewModel.DouyinAlwaysOnTop = !viewModel.DouyinAlwaysOnTop));
+        var resetCloseItem = new Forms.ToolStripMenuItem("重置关闭提示", null, (_, _) => Dispatcher.Invoke(() => viewModel.CloseBehavior = "Ask"));
+        var exitItem = new Forms.ToolStripMenuItem("退出程序", null, (_, _) => Dispatcher.Invoke(ExitApplication));
+
+        menu.Items.Add(showMainItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("退出程序", null, (_, _) => Dispatcher.Invoke(ExitApplication));
+        menu.Items.Add(toggleMonitorItem);
+        menu.Items.Add(toggleDouyinItem);
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add(portraitItem);
+        menu.Items.Add(landscapeItem);
+        menu.Items.Add(topmostItem);
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add(resetCloseItem);
+        menu.Items.Add(exitItem);
+
+        menu.Opening += (_, _) =>
+        {
+            Dispatcher.Invoke(() =>
+            {
+                toggleMonitorItem.Checked = viewModel.IsMonitoring;
+                toggleMonitorItem.Text = viewModel.IsMonitoring ? "监听已开启（点击暂停）" : "监听已暂停（点击开启）";
+
+                var douyinVisible = viewModel.IsDouyinWindowVisible;
+                toggleDouyinItem.Text = douyinVisible ? "隐藏抖音小窗" : "显示 / 打开抖音小窗";
+
+                portraitItem.Checked = !viewModel.IsLandscapeMode;
+                landscapeItem.Checked = viewModel.IsLandscapeMode;
+                topmostItem.Checked = viewModel.DouyinAlwaysOnTop;
+            });
+        };
 
         var notifyIcon = new Forms.NotifyIcon
         {
             Icon = icon,
-            Text = "Agent Focus Windows（反重力 + GPT）",
+            Text = "Agent Focus Windows（反重力 + GPT + Orca）",
             Visible = true,
             ContextMenuStrip = menu
         };

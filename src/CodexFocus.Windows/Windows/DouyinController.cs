@@ -33,6 +33,59 @@ public sealed class DouyinController : ICodexFocusActions
 
     public bool IsEmbeddedWindowOpen => embeddedWindow is not null;
 
+    public bool IsDouyinWindowVisible
+    {
+        get
+        {
+            var win = embeddedWindow;
+            if (win is not null)
+            {
+                return InvokeOnUi(() => win.IsVisible && win.WindowState != System.Windows.WindowState.Minimized);
+            }
+
+            var external = FindDouyinWindow();
+            return external is not null && !NativeMethods.IsIconic(external.Handle);
+        }
+    }
+
+    public void ToggleDouyinWindowVisibility()
+    {
+        var win = embeddedWindow;
+        if (win is not null)
+        {
+            var shouldHide = InvokeOnUi(() => win.IsVisible && win.WindowState != System.Windows.WindowState.Minimized);
+            if (shouldHide)
+            {
+                InvokeOnUi(() =>
+                {
+                    _ = win.TryPauseAsync();
+                    win.Hide();
+                    return true;
+                });
+                log("已隐藏内置抖音小窗（并暂停播放）");
+            }
+            else
+            {
+                InvokeOnUi(() =>
+                {
+                    if (win.WindowState == System.Windows.WindowState.Minimized)
+                    {
+                        win.WindowState = System.Windows.WindowState.Normal;
+                    }
+
+                    win.Show();
+                    win.Activate();
+                    return true;
+                });
+                log("已显示内置抖音小窗");
+            }
+
+            return;
+        }
+
+        LaunchMiniDouyin();
+    }
+
     public IntPtr PinnedDouyinHandle => IsEmbeddedWindowOpen
         ? IntPtr.Zero
         : (pipDouyinHandle != IntPtr.Zero ? pipDouyinHandle : pinnedDouyinHandle);
