@@ -53,6 +53,12 @@ public sealed class WindowActivator
         return TryCreateWindowMatch(handle);
     }
 
+    public WindowMatch? GetForegroundWindowMatch()
+    {
+        var handle = NativeMethods.GetForegroundWindow();
+        return handle == IntPtr.Zero ? null : TryCreateWindowMatch(handle);
+    }
+
     public IReadOnlyList<WindowMatch> EnumerateSelectableWindows()
     {
         var currentPid = Environment.ProcessId;

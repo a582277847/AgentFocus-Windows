@@ -21,6 +21,7 @@ public sealed class DouyinController : ICodexFocusActions
     private EmbeddedDouyinWindow? embeddedWindow;
     private Action<bool>? onEmbeddedTopmostChanged;
     private Action<bool>? onEmbeddedPureModeChanged;
+    private AgentTarget? foregroundAgentBeforeDouyin;
 
     public DouyinController(WindowActivator windowActivator, AppSettings settings, Action<string>? log = null)
     {
@@ -236,6 +237,7 @@ public sealed class DouyinController : ICodexFocusActions
     public async Task ResumeDouyinAsync(CancellationToken cancellationToken)
     {
         var currentActionId = Interlocked.Increment(ref actionId);
+        CaptureForegroundAgentTarget();
         var win = embeddedWindow;
         if (win is not null)
         {
@@ -338,6 +340,8 @@ public sealed class DouyinController : ICodexFocusActions
     public async Task PauseDouyinAndReturnAsync(AgentTarget target, CancellationToken cancellationToken)
     {
         var currentActionId = Interlocked.Increment(ref actionId);
+        var effectiveTarget = foregroundAgentBeforeDouyin ?? target;
+        foregroundAgentBeforeDouyin = null;
         var win = embeddedWindow;
         if (win is not null)
         {
@@ -356,7 +360,7 @@ public sealed class DouyinController : ICodexFocusActions
 
             if (currentActionId == actionId)
             {
-                ActivateAgent(target);
+                ActivateAgent(effectiveTarget);
             }
 
             return;
@@ -366,7 +370,7 @@ public sealed class DouyinController : ICodexFocusActions
         if (douyin is null)
         {
             log("未找到抖音窗口，跳过暂停");
-            ActivateAgent(target);
+            ActivateAgent(effectiveTarget);
             return;
         }
 
@@ -380,7 +384,7 @@ public sealed class DouyinController : ICodexFocusActions
         {
             pausedByApp = true;
             log("检测到抖音已暂停，直接切回 AI");
-            ActivateAgent(target);
+            ActivateAgent(effectiveTarget);
             return;
         }
 
@@ -393,7 +397,7 @@ public sealed class DouyinController : ICodexFocusActions
                 await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(settings.ReturnDelayMilliseconds, 80)), cancellationToken).ConfigureAwait(false);
                 if (currentActionId == actionId)
                 {
-                    ActivateAgent(target);
+                    ActivateAgent(effectiveTarget);
                 }
 
                 return;
@@ -421,7 +425,7 @@ public sealed class DouyinController : ICodexFocusActions
         await Task.Delay(TimeSpan.FromMilliseconds(returnDelay), cancellationToken).ConfigureAwait(false);
         if (currentActionId == actionId)
         {
-            ActivateAgent(target);
+            ActivateAgent(effectiveTarget);
         }
     }
 
@@ -822,6 +826,31 @@ public sealed class DouyinController : ICodexFocusActions
 
         var innerTask = await dispatcher.InvokeAsync(func).Task.ConfigureAwait(false);
         await innerTask.ConfigureAwait(false);
+    }
+
+    private void CaptureForegroundAgentTarget()
+    {
+        var fg = windowActivator.GetForegroundWindowMatch();
+        if (fg is null)
+        {
+            return;
+        }
+
+        if (settings.OrcaWindowKeywords.Any(k => string.Equals(fg.ProcessName, k, StringComparison.OrdinalIgnoreCase)))
+        {
+            foregroundAgentBeforeDouyin = AgentTarget.Orca;
+            log($"记录当前前台窗口：Orca（{fg.Description}）");
+        }
+        else if (settings.AntigravityWindowKeywords.Any(k => string.Equals(fg.ProcessName, k, StringComparison.OrdinalIgnoreCase)))
+        {
+            foregroundAgentBeforeDouyin = AgentTarget.Antigravity;
+            log($"记录当前前台窗口：反重力（{fg.Description}）");
+        }
+        else if (settings.CodexWindowKeywords.Any(k => string.Equals(fg.ProcessName, k, StringComparison.OrdinalIgnoreCase)))
+        {
+            foregroundAgentBeforeDouyin = AgentTarget.Codex;
+            log($"记录当前前台窗口：GPT / Codex（{fg.Description}）");
+        }
     }
 
     private bool ActivateAgent(AgentTarget target)
