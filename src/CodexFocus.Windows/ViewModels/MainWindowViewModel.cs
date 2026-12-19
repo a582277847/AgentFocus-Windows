@@ -52,6 +52,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     private string antigravityKeywordsText = "";
     private string orcaKeywordsText = "";
     private bool isMonitoring;
+    private bool isApplyingSettings;
     private WindowMatch? selectedDouyinWindow;
 
     public MainWindowViewModel()
@@ -355,19 +356,43 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     public bool MonitorAntigravity
     {
         get => monitorAntigravity;
-        set => SetProperty(ref monitorAntigravity, value);
+        set
+        {
+            if (SetProperty(ref monitorAntigravity, value) && !isApplyingSettings)
+            {
+                settings.MonitorAntigravity = value;
+                ScheduleSettingsSave();
+                ReapplyMonitorTargets();
+            }
+        }
     }
 
     public bool MonitorCodex
     {
         get => monitorCodex;
-        set => SetProperty(ref monitorCodex, value);
+        set
+        {
+            if (SetProperty(ref monitorCodex, value) && !isApplyingSettings)
+            {
+                settings.MonitorCodex = value;
+                ScheduleSettingsSave();
+                ReapplyMonitorTargets();
+            }
+        }
     }
 
     public bool MonitorOrca
     {
         get => monitorOrca;
-        set => SetProperty(ref monitorOrca, value);
+        set
+        {
+            if (SetProperty(ref monitorOrca, value) && !isApplyingSettings)
+            {
+                settings.MonitorOrca = value;
+                ScheduleSettingsSave();
+                ReapplyMonitorTargets();
+            }
+        }
     }
 
     public bool DouyinAspectRatioLocked
@@ -375,9 +400,12 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         get => douyinAspectRatioLocked;
         set
         {
-            if (SetProperty(ref douyinAspectRatioLocked, value))
+            if (SetProperty(ref douyinAspectRatioLocked, value) && !isApplyingSettings)
             {
                 settings.DouyinAspectRatioLocked = value;
+                douyinController.PushEmbeddedUiSettings();
+                ScheduleSettingsSave();
+                AddLog(value ? "已开启小窗拖动锁定比例" : "已关闭小窗锁定比例（可自由拉伸大小）");
             }
         }
     }
@@ -586,6 +614,17 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
             {
                 OnPropertyChanged(nameof(HideControlsButtonText));
                 ScheduleSettingsSave();
+            },
+            lockRatio =>
+            {
+                if (douyinAspectRatioLocked != lockRatio)
+                {
+                    douyinAspectRatioLocked = lockRatio;
+                    OnPropertyChanged(nameof(DouyinAspectRatioLocked));
+                }
+
+                ScheduleSettingsSave();
+                AddLog(lockRatio ? "已开启小窗拖动锁定比例" : "已关闭小窗锁定比例（可自由拉伸大小）");
             });
         if (previousHandle != IntPtr.Zero)
         {
@@ -638,6 +677,40 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         IsMonitoring = false;
         StatusText = "已停止";
         AddLog("停止监听");
+    }
+
+    private void ReapplyMonitorTargets()
+    {
+        if (!IsMonitoring)
+        {
+            AddLog("已更新监听开关：" + BuildActiveTargetsSummary());
+            return;
+        }
+
+        var needsAgHook = settings.MonitorAntigravity || settings.MonitorOrca;
+        if (needsAgHook && !antigravityHookInstaller.IsInstalled())
+        {
+            InstallAntigravityHook();
+        }
+
+        codexMonitor.Stop();
+        antigravityMonitor.Stop();
+        focusCoordinator.Reset();
+        codexMonitor = CreateCodexMonitor();
+        antigravityMonitor = CreateAntigravityMonitor();
+
+        if (settings.MonitorCodex || settings.MonitorOrca)
+        {
+            codexMonitor.Start();
+        }
+
+        if (settings.MonitorAntigravity || settings.MonitorOrca)
+        {
+            antigravityMonitor.Start();
+        }
+
+        UpdateCombinedStatusText();
+        AddLog("已实时切换监听目标：" + BuildActiveTargetsSummary());
     }
 
     private async void TimerOnTick(object? sender, EventArgs e)
@@ -872,30 +945,38 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
 
     private void ApplySettingsToProperties()
     {
-        settings.Normalize();
-        PollIntervalSeconds = settings.PollIntervalSeconds;
-        TaskSwitchDelaySeconds = settings.TaskSwitchDelaySeconds;
-        AutoStartMonitoring = settings.AutoStartMonitoring;
-        StartWithWindows = settings.StartWithWindows || startupRegistry.IsEnabled();
-        MonitorAntigravity = settings.MonitorAntigravity;
-        MonitorCodex = settings.MonitorCodex;
-        MonitorOrca = settings.MonitorOrca;
-        douyinAspectRatioLocked = settings.DouyinAspectRatioLocked;
-        douyinAlwaysOnTop = settings.DouyinAlwaysOnTop;
-        douyinAspectWidth = settings.DouyinAspectWidth;
-        douyinAspectHeight = settings.DouyinAspectHeight;
-        douyinTargetWidth = settings.DouyinTargetWidth;
-        OnPropertyChanged(nameof(DouyinAspectRatioLocked));
-        OnPropertyChanged(nameof(DouyinAlwaysOnTop));
-        OnPropertyChanged(nameof(DouyinAspectWidth));
-        OnPropertyChanged(nameof(DouyinAspectHeight));
-        OnPropertyChanged(nameof(DouyinTargetWidth));
-        OnPropertyChanged(nameof(DouyinTargetHeight));
-        OnPropertyChanged(nameof(DouyinSizeLabel));
-        DouyinKeywordsText = string.Join(", ", settings.DouyinWindowKeywords);
-        CodexKeywordsText = string.Join(", ", settings.CodexWindowKeywords);
-        AntigravityKeywordsText = string.Join(", ", settings.AntigravityWindowKeywords);
-        OrcaKeywordsText = string.Join(", ", settings.OrcaWindowKeywords);
+        isApplyingSettings = true;
+        try
+        {
+            settings.Normalize();
+            PollIntervalSeconds = settings.PollIntervalSeconds;
+            TaskSwitchDelaySeconds = settings.TaskSwitchDelaySeconds;
+            AutoStartMonitoring = settings.AutoStartMonitoring;
+            StartWithWindows = settings.StartWithWindows || startupRegistry.IsEnabled();
+            MonitorAntigravity = settings.MonitorAntigravity;
+            MonitorCodex = settings.MonitorCodex;
+            MonitorOrca = settings.MonitorOrca;
+            douyinAspectRatioLocked = settings.DouyinAspectRatioLocked;
+            douyinAlwaysOnTop = settings.DouyinAlwaysOnTop;
+            douyinAspectWidth = settings.DouyinAspectWidth;
+            douyinAspectHeight = settings.DouyinAspectHeight;
+            douyinTargetWidth = settings.DouyinTargetWidth;
+            OnPropertyChanged(nameof(DouyinAspectRatioLocked));
+            OnPropertyChanged(nameof(DouyinAlwaysOnTop));
+            OnPropertyChanged(nameof(DouyinAspectWidth));
+            OnPropertyChanged(nameof(DouyinAspectHeight));
+            OnPropertyChanged(nameof(DouyinTargetWidth));
+            OnPropertyChanged(nameof(DouyinTargetHeight));
+            OnPropertyChanged(nameof(DouyinSizeLabel));
+            DouyinKeywordsText = string.Join(", ", settings.DouyinWindowKeywords);
+            CodexKeywordsText = string.Join(", ", settings.CodexWindowKeywords);
+            AntigravityKeywordsText = string.Join(", ", settings.AntigravityWindowKeywords);
+            OrcaKeywordsText = string.Join(", ", settings.OrcaWindowKeywords);
+        }
+        finally
+        {
+            isApplyingSettings = false;
+        }
     }
 
     private void AddLog(string message)

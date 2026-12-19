@@ -22,6 +22,7 @@ public sealed class DouyinController : ICodexFocusActions
     private Action<bool>? onEmbeddedTopmostChanged;
     private Action<bool>? onEmbeddedPureModeChanged;
     private Action<bool>? onEmbeddedHideControlsChanged;
+    private Action<bool>? onEmbeddedLockRatioChanged;
     private AgentTarget? foregroundAgentBeforeDouyin;
 
     public DouyinController(WindowActivator windowActivator, AppSettings settings, Action<string>? log = null)
@@ -94,12 +95,14 @@ public sealed class DouyinController : ICodexFocusActions
         EmbeddedDouyinWindow? existingWindow,
         Action<bool> onTopmostChanged,
         Action<bool> onPureModeChanged,
-        Action<bool> onHideControlsChanged)
+        Action<bool> onHideControlsChanged,
+        Action<bool> onLockRatioChanged)
     {
         embeddedWindow = existingWindow;
         onEmbeddedTopmostChanged = onTopmostChanged;
         onEmbeddedPureModeChanged = onPureModeChanged;
         onEmbeddedHideControlsChanged = onHideControlsChanged;
+        onEmbeddedLockRatioChanged = onLockRatioChanged;
     }
 
     public EmbeddedDouyinWindow? GetEmbeddedWindow() => embeddedWindow;
@@ -820,6 +823,7 @@ public sealed class DouyinController : ICodexFocusActions
                 topmost => onEmbeddedTopmostChanged?.Invoke(topmost),
                 pure => onEmbeddedPureModeChanged?.Invoke(pure),
                 hideCtrl => onEmbeddedHideControlsChanged?.Invoke(hideCtrl),
+                lockRatio => onEmbeddedLockRatioChanged?.Invoke(lockRatio),
                 log);
             win.Closed += (_, _) =>
             {

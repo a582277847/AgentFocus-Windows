@@ -101,6 +101,12 @@
                             ToolTip="隐藏 / 显示底部播放控制栏"
                             Content="底栏"
                             FontSize="11"/>
+                    <Button x:Name="LockRatioButton"
+                            Style="{StaticResource TitleBarButton}"
+                            Click="LockRatioButton_Click"
+                            ToolTip="拖动锁定比例 / 自由拉伸大小"
+                            Content="锁比"
+                            FontSize="11"/>
                     <Button Style="{StaticResource TitleBarButton}"
                             Click="ReloadButton_Click"
                             ToolTip="刷新页面"

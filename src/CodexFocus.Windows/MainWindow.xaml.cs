@@ -47,17 +47,25 @@ public partial class MainWindow : Window
         var toggleDouyinItem = new Forms.ToolStripMenuItem("隐藏/显示抖音小窗", null, (_, _) => Dispatcher.Invoke(() => viewModel.ToggleDouyinWindowVisibility()));
         var portraitItem = new Forms.ToolStripMenuItem("切换 9:16 竖屏", null, (_, _) => Dispatcher.Invoke(() => viewModel.SetPortraitRatioCommand.Execute(null)));
         var landscapeItem = new Forms.ToolStripMenuItem("切换 16:9 横屏", null, (_, _) => Dispatcher.Invoke(() => viewModel.SetLandscapeRatioCommand.Execute(null)));
+        var lockRatioItem = new Forms.ToolStripMenuItem("拖动锁定比例", null, (_, _) => Dispatcher.Invoke(() => viewModel.DouyinAspectRatioLocked = !viewModel.DouyinAspectRatioLocked));
         var topmostItem = new Forms.ToolStripMenuItem("小窗置顶", null, (_, _) => Dispatcher.Invoke(() => viewModel.DouyinAlwaysOnTop = !viewModel.DouyinAlwaysOnTop));
+        var monitorAgItem = new Forms.ToolStripMenuItem("监听 反重力", null, (_, _) => Dispatcher.Invoke(() => viewModel.MonitorAntigravity = !viewModel.MonitorAntigravity));
+        var monitorCxItem = new Forms.ToolStripMenuItem("监听 GPT / Codex", null, (_, _) => Dispatcher.Invoke(() => viewModel.MonitorCodex = !viewModel.MonitorCodex));
+        var monitorOrcaItem = new Forms.ToolStripMenuItem("监听 Orca", null, (_, _) => Dispatcher.Invoke(() => viewModel.MonitorOrca = !viewModel.MonitorOrca));
         var resetCloseItem = new Forms.ToolStripMenuItem("重置关闭提示", null, (_, _) => Dispatcher.Invoke(() => viewModel.CloseBehavior = "Ask"));
         var exitItem = new Forms.ToolStripMenuItem("退出程序", null, (_, _) => Dispatcher.Invoke(ExitApplication));
 
         menu.Items.Add(showMainItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add(toggleMonitorItem);
-        menu.Items.Add(toggleDouyinItem);
+        menu.Items.Add(monitorAgItem);
+        menu.Items.Add(monitorCxItem);
+        menu.Items.Add(monitorOrcaItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add(toggleDouyinItem);
         menu.Items.Add(portraitItem);
         menu.Items.Add(landscapeItem);
+        menu.Items.Add(lockRatioItem);
         menu.Items.Add(topmostItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add(resetCloseItem);
@@ -68,13 +76,18 @@ public partial class MainWindow : Window
             Dispatcher.Invoke(() =>
             {
                 toggleMonitorItem.Checked = viewModel.IsMonitoring;
-                toggleMonitorItem.Text = viewModel.IsMonitoring ? "监听已开启（点击暂停）" : "监听已暂停（点击开启）";
+                toggleMonitorItem.Text = viewModel.IsMonitoring ? "总监听已开启（点击暂停）" : "总监听已暂停（点击开启）";
+
+                monitorAgItem.Checked = viewModel.MonitorAntigravity;
+                monitorCxItem.Checked = viewModel.MonitorCodex;
+                monitorOrcaItem.Checked = viewModel.MonitorOrca;
 
                 var douyinVisible = viewModel.IsDouyinWindowVisible;
                 toggleDouyinItem.Text = douyinVisible ? "隐藏抖音小窗" : "显示 / 打开抖音小窗";
 
                 portraitItem.Checked = !viewModel.IsLandscapeMode;
                 landscapeItem.Checked = viewModel.IsLandscapeMode;
+                lockRatioItem.Checked = viewModel.DouyinAspectRatioLocked;
                 topmostItem.Checked = viewModel.DouyinAlwaysOnTop;
             });
         };

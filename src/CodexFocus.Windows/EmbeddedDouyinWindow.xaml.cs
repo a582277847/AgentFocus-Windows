@@ -36,6 +36,7 @@ public partial class EmbeddedDouyinWindow : Window
     private readonly Action<bool> onTopmostChanged;
     private readonly Action<bool> onPureModeChanged;
     private readonly Action<bool> onHideControlsChanged;
+    private readonly Action<bool> onLockRatioChanged;
     private readonly Action<string> log;
     private bool webViewReady;
     private HwndSource? hwndSource;
@@ -45,6 +46,7 @@ public partial class EmbeddedDouyinWindow : Window
         Action<bool> onTopmostChanged,
         Action<bool> onPureModeChanged,
         Action<bool> onHideControlsChanged,
+        Action<bool> onLockRatioChanged,
         Action<string> log)
     {
         InitializeComponent();
@@ -52,6 +54,7 @@ public partial class EmbeddedDouyinWindow : Window
         this.onTopmostChanged = onTopmostChanged;
         this.onPureModeChanged = onPureModeChanged;
         this.onHideControlsChanged = onHideControlsChanged;
+        this.onLockRatioChanged = onLockRatioChanged;
         this.log = log;
 
         ApplyWindowChromeState();
@@ -126,6 +129,9 @@ public partial class EmbeddedDouyinWindow : Window
 
         HideControlsButton.Background = settings.DouyinHideControls ? ActiveBadgeBg : TransparentBrush;
         HideControlsButton.Foreground = settings.DouyinHideControls ? ActiveFg : InactiveFg;
+
+        LockRatioButton.Background = settings.DouyinAspectRatioLocked ? ActiveBadgeBg : TransparentBrush;
+        LockRatioButton.Foreground = settings.DouyinAspectRatioLocked ? ActiveFg : InactiveFg;
     }
 
     public void ApplyTargetSize(int videoWidth, int videoHeight)
@@ -323,6 +329,14 @@ public partial class EmbeddedDouyinWindow : Window
         settings.DouyinHideControls = next;
         _ = PushUiSettingsAsync();
         onHideControlsChanged(next);
+    }
+
+    private void LockRatioButton_Click(object sender, RoutedEventArgs e)
+    {
+        var next = !settings.DouyinAspectRatioLocked;
+        settings.DouyinAspectRatioLocked = next;
+        ApplyWindowChromeState();
+        onLockRatioChanged(next);
     }
 
     private void ReloadButton_Click(object sender, RoutedEventArgs e)
