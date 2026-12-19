@@ -35,6 +35,7 @@ public partial class EmbeddedDouyinWindow : Window
     private readonly AppSettings settings;
     private readonly Action<bool> onTopmostChanged;
     private readonly Action<bool> onPureModeChanged;
+    private readonly Action<bool> onHideControlsChanged;
     private readonly Action<string> log;
     private bool webViewReady;
     private HwndSource? hwndSource;
@@ -43,12 +44,14 @@ public partial class EmbeddedDouyinWindow : Window
         AppSettings settings,
         Action<bool> onTopmostChanged,
         Action<bool> onPureModeChanged,
+        Action<bool> onHideControlsChanged,
         Action<string> log)
     {
         InitializeComponent();
         this.settings = settings;
         this.onTopmostChanged = onTopmostChanged;
         this.onPureModeChanged = onPureModeChanged;
+        this.onHideControlsChanged = onHideControlsChanged;
         this.log = log;
 
         ApplyWindowChromeState();
@@ -120,6 +123,9 @@ public partial class EmbeddedDouyinWindow : Window
 
         PureModeButton.Background = settings.DouyinPureVideoMode ? ActiveBadgeBg : TransparentBrush;
         PureModeButton.Foreground = settings.DouyinPureVideoMode ? ActiveFg : InactiveFg;
+
+        HideControlsButton.Background = settings.DouyinHideControls ? ActiveBadgeBg : TransparentBrush;
+        HideControlsButton.Foreground = settings.DouyinHideControls ? ActiveFg : InactiveFg;
     }
 
     public void ApplyTargetSize(int videoWidth, int videoHeight)
@@ -143,6 +149,7 @@ public partial class EmbeddedDouyinWindow : Window
         var bottom = profile.BottomScale.ToString("0.00", CultureInfo.InvariantCulture);
         var ctrl = profile.ControlScale.ToString("0.00", CultureInfo.InvariantCulture);
         var pure = settings.DouyinPureVideoMode ? "1" : "0";
+        var hideCtrl = settings.DouyinHideControls ? "1" : "0";
 
         var js = $$"""
             (() => {
@@ -152,6 +159,8 @@ public partial class EmbeddedDouyinWindow : Window
               root.style.setProperty('--dy-mini-ctrl-scale', '{{ctrl}}');
               if ('{{pure}}' === '1') root.setAttribute('data-dy-pure-mode', '1');
               else root.removeAttribute('data-dy-pure-mode');
+              if ('{{hideCtrl}}' === '1') root.setAttribute('data-dy-hide-controls', '1');
+              else root.removeAttribute('data-dy-hide-controls');
             })();
             """;
 
@@ -308,6 +317,14 @@ public partial class EmbeddedDouyinWindow : Window
         onPureModeChanged(next);
     }
 
+    private void HideControlsButton_Click(object sender, RoutedEventArgs e)
+    {
+        var next = !settings.DouyinHideControls;
+        settings.DouyinHideControls = next;
+        _ = PushUiSettingsAsync();
+        onHideControlsChanged(next);
+    }
+
     private void ReloadButton_Click(object sender, RoutedEventArgs e)
     {
         if (webViewReady)
@@ -399,13 +416,18 @@ public partial class EmbeddedDouyinWindow : Window
               }
               function tagOverlayElements() {
                 const vw = window.innerWidth, vh = window.innerHeight;
-                if (vw > 640 && vh > 520) return;
+                if (vw > 760 && vh > 620) return;
                 document.querySelectorAll('div,button,a,span').forEach(el => {
                   const r = el.getBoundingClientRect();
                   if (r.width === 0 || r.height === 0) return;
-                  if (r.left < 60 && r.top < 80 && r.width >= 24 && r.width <= 76 && r.height >= 24 && r.height <= 76 && el.querySelector('svg')) {
+                  const isSquare = Math.abs(r.width - r.height) <= 14;
+                  const cls = typeof el.className === 'string' ? el.className.toLowerCase() : '';
+                  const isTopLeftClose = r.left < 120 && r.top < 120 && r.width >= 24 && r.width <= 120 && isSquare
+                    && (el.querySelector('svg') || cls.includes('close'))
+                    && (el.innerText || '').trim().length <= 1;
+                  if (isTopLeftClose) {
                     el.setAttribute('data-dy-mini-close', '1');
-                  } else if (r.right > vw - 24 && r.top < 70 && r.width <= 120 && r.height <= 42 && (el.innerText || '').includes('消息')) {
+                  } else if (r.right > vw - 24 && r.top < 90 && r.width <= 130 && r.height <= 46 && (el.innerText || '').includes('消息')) {
                     el.setAttribute('data-dy-mini-msg', '1');
                   }
                 });
@@ -460,13 +482,13 @@ public partial class EmbeddedDouyinWindow : Window
             transition: opacity 0.15s ease, transform 0.12s ease !important;
           }
           [data-dy-mini-close="1"] {
-            transform: scale(0.32) !important;
+            transform: scale(0.36) !important;
             transform-origin: left top !important;
-            opacity: 0.12 !important;
+            opacity: 0.25 !important;
             transition: opacity 0.15s ease, transform 0.15s ease !important;
           }
           [data-dy-mini-close="1"]:hover {
-            transform: scale(0.55) !important;
+            transform: scale(0.58) !important;
             opacity: 0.95 !important;
           }
           [data-dy-mini-msg="1"] {
@@ -506,6 +528,10 @@ public partial class EmbeddedDouyinWindow : Window
         html[data-dy-pure-mode="1"] xg-controls:hover,
         html[data-dy-pure-mode="1"] [data-dy-mini-controls="1"]:hover {
           opacity: 0.92 !important;
+        }
+        html[data-dy-hide-controls="1"] xg-controls,
+        html[data-dy-hide-controls="1"] [data-dy-mini-controls="1"] {
+          display: none !important;
         }
         @media (max-height: 500px) and (orientation: landscape) {
           html, body, #root, #douyin-right-container, #slidelist, .slider-video, .xgplayer, [data-e2e="feed-active-video"] {

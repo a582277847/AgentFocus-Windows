@@ -75,6 +75,8 @@ public sealed class AppSettings
 
     public bool DouyinPureVideoMode { get; set; }
 
+    public bool DouyinHideControls { get; set; }
+
     public string DouyinCustomTitle { get; set; } = "带薪思考 · 灵感缓存区";
 
     /// <summary>

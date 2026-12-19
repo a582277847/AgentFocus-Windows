@@ -101,6 +101,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         DouyinClearScreenCommand = new RelayCommand(() => _ = douyinController.SendDouyinClearScreenAsync());
         DouyinMiniPlayerCommand = new RelayCommand(() => _ = douyinController.SendDouyinMiniPlayerAsync());
         ToggleSinglePipWindowCommand = new RelayCommand(TogglePureVideoMode);
+        ToggleHideControlsCommand = new RelayCommand(ToggleHideControls);
         DouyinResetUiCommand = new RelayCommand(ResetCurrentOrientationUiProfile);
         InstallAntigravityHookCommand = new RelayCommand(InstallAntigravityHook);
 
@@ -174,6 +175,8 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
 
     public RelayCommand ToggleSinglePipWindowCommand { get; }
 
+    public RelayCommand ToggleHideControlsCommand { get; }
+
     public RelayCommand DouyinResetUiCommand { get; }
 
     public RelayCommand InstallAntigravityHookCommand { get; }
@@ -219,6 +222,8 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     public bool IsLandscapeMode => DouyinAspectWidth > DouyinAspectHeight;
 
     public string PureVideoButtonText => settings.DouyinPureVideoMode ? "退出纯净模式" : "纯净单窗模式";
+
+    public string HideControlsButtonText => settings.DouyinHideControls ? "显示底栏" : "隐藏底栏";
 
     public string DouyinCustomTitle
     {
@@ -557,6 +562,11 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
             {
                 OnPropertyChanged(nameof(PureVideoButtonText));
                 ScheduleSettingsSave();
+            },
+            hideCtrl =>
+            {
+                OnPropertyChanged(nameof(HideControlsButtonText));
+                ScheduleSettingsSave();
             });
         if (previousHandle != IntPtr.Zero)
         {
@@ -811,6 +821,15 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         AddLog(settings.DouyinPureVideoMode
             ? "已开启纯净单窗模式（仅隐藏界面元素，不强行置顶）"
             : "已退出纯净单窗模式，恢复界面元素");
+    }
+
+    private void ToggleHideControls()
+    {
+        settings.DouyinHideControls = !settings.DouyinHideControls;
+        settingsStore.Save(settings);
+        OnPropertyChanged(nameof(HideControlsButtonText));
+        douyinController.PushEmbeddedUiSettings();
+        AddLog(settings.DouyinHideControls ? "已隐藏底部播放控制栏" : "已恢复显示底部播放控制栏");
     }
 
     private void NotifyActiveUiProfileChanged()
