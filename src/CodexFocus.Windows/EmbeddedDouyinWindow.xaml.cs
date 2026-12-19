@@ -95,8 +95,8 @@ public partial class EmbeddedDouyinWindow : Window
             };
 
             webViewReady = true;
-            core.Navigate("https://www.douyin.com");
-            log("已启动内置抖音小窗（WebView2，免装扩展）");
+            core.Navigate("https://www.douyin.com/?recommend=1");
+            log("已启动内置抖音小窗（推荐流，免装扩展）");
         }
         catch (Exception ex)
         {
