@@ -18,6 +18,9 @@ public sealed class DouyinController : ICodexFocusActions
     private IntPtr pinnedDouyinHandle = IntPtr.Zero;
     private IntPtr pipDouyinHandle = IntPtr.Zero;
     private bool parentMinimizedForPip;
+    private EmbeddedDouyinWindow? embeddedWindow;
+    private Action<bool>? onEmbeddedTopmostChanged;
+    private Action<bool>? onEmbeddedPureModeChanged;
 
     public DouyinController(WindowActivator windowActivator, AppSettings settings, Action<string>? log = null)
     {
@@ -26,7 +29,40 @@ public sealed class DouyinController : ICodexFocusActions
         this.log = log ?? (_ => { });
     }
 
-    public IntPtr PinnedDouyinHandle => pipDouyinHandle != IntPtr.Zero ? pipDouyinHandle : pinnedDouyinHandle;
+    public bool IsEmbeddedWindowOpen => embeddedWindow is not null;
+
+    public IntPtr PinnedDouyinHandle => IsEmbeddedWindowOpen
+        ? IntPtr.Zero
+        : (pipDouyinHandle != IntPtr.Zero ? pipDouyinHandle : pinnedDouyinHandle);
+
+    public void AttachEmbeddedCallbacks(
+        EmbeddedDouyinWindow? existingWindow,
+        Action<bool> onTopmostChanged,
+        Action<bool> onPureModeChanged)
+    {
+        embeddedWindow = existingWindow;
+        onEmbeddedTopmostChanged = onTopmostChanged;
+        onEmbeddedPureModeChanged = onPureModeChanged;
+    }
+
+    public EmbeddedDouyinWindow? GetEmbeddedWindow() => embeddedWindow;
+
+    public void PushEmbeddedUiSettings()
+    {
+        var win = embeddedWindow;
+        if (win is null)
+        {
+            return;
+        }
+
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null)
+        {
+            return;
+        }
+
+        dispatcher.BeginInvoke(() => _ = win.PushUiSettingsAsync());
+    }
 
     public void PinDouyinWindow(WindowMatch? match)
     {
@@ -46,6 +82,11 @@ public sealed class DouyinController : ICodexFocusActions
 
     public void SyncPipSingleWindowMode(IReadOnlyList<WindowMatch>? snapshot = null)
     {
+        if (IsEmbeddedWindowOpen)
+        {
+            return;
+        }
+
         var windows = snapshot ?? windowActivator.EnumerateWindows();
 
         if (pinnedDouyinHandle == IntPtr.Zero)
@@ -143,6 +184,28 @@ public sealed class DouyinController : ICodexFocusActions
 
     public WindowMatch? FindDouyinWindow(IReadOnlyList<WindowMatch>? snapshot = null)
     {
+        var win = embeddedWindow;
+        if (win is not null)
+        {
+            var match = InvokeOnUi(() =>
+            {
+                if (embeddedWindow is null)
+                {
+                    return null;
+                }
+
+                var hwnd = win.WindowHandle;
+                var w = (int)Math.Round(win.ActualWidth > 0 ? win.ActualWidth : win.Width);
+                var h = (int)Math.Round(win.ActualHeight > 0 ? win.ActualHeight : win.Height);
+                var title = string.IsNullOrWhiteSpace(win.Title) ? "内置抖音小窗" : win.Title;
+                return new WindowMatch(hwnd, title, "内置小窗", 0, 0, w, h, Environment.ProcessId);
+            });
+            if (match is not null)
+            {
+                return match;
+            }
+        }
+
         if (pipDouyinHandle != IntPtr.Zero)
         {
             var pip = windowActivator.FindByHandle(pipDouyinHandle);
@@ -173,6 +236,45 @@ public sealed class DouyinController : ICodexFocusActions
     public async Task ResumeDouyinAsync(CancellationToken cancellationToken)
     {
         var currentActionId = Interlocked.Increment(ref actionId);
+        var win = embeddedWindow;
+        if (win is not null)
+        {
+            var hwnd = await InvokeOnUiAsync(() =>
+            {
+                if (win.WindowState == System.Windows.WindowState.Minimized)
+                {
+                    win.WindowState = System.Windows.WindowState.Normal;
+                }
+
+                win.Show();
+                win.Activate();
+                return win.WindowHandle;
+            }).ConfigureAwait(false);
+
+            if (hwnd != IntPtr.Zero)
+            {
+                windowActivator.Activate(new WindowMatch(hwnd, win.Title, "内置小窗", 0, 0, 360, 640, Environment.ProcessId), settings.DouyinAlwaysOnTop);
+            }
+
+            if (currentActionId != actionId)
+            {
+                return;
+            }
+
+            var embeddedState = await InvokeOnUiAsync(() => win.GetPlaybackStateAsync()).ConfigureAwait(false);
+            if (embeddedState == MediaPlaybackCheck.Playing)
+            {
+                pausedByApp = false;
+                log("内置抖音小窗已在播放中，保持播放");
+                return;
+            }
+
+            var played = await InvokeOnUiAsync(() => win.TryPlayAsync()).ConfigureAwait(false);
+            pausedByApp = false;
+            log(played ? "已激活内置抖音小窗并恢复播放" : "已激活内置抖音小窗（等待视频加载）");
+            return;
+        }
+
         var douyin = FindDouyinWindow();
         if (douyin is null)
         {
@@ -236,6 +338,30 @@ public sealed class DouyinController : ICodexFocusActions
     public async Task PauseDouyinAndReturnAsync(AgentTarget target, CancellationToken cancellationToken)
     {
         var currentActionId = Interlocked.Increment(ref actionId);
+        var win = embeddedWindow;
+        if (win is not null)
+        {
+            var paused = await InvokeOnUiAsync(() => win.TryPauseAsync()).ConfigureAwait(false);
+            if (currentActionId != actionId)
+            {
+                return;
+            }
+
+            pausedByApp = true;
+            log(paused ? "已直接暂停内置抖音小窗" : "内置抖音小窗未在播放，直接切回 AI");
+            if (settings.ReturnDelayMilliseconds > 0)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(settings.ReturnDelayMilliseconds), cancellationToken).ConfigureAwait(false);
+            }
+
+            if (currentActionId == actionId)
+            {
+                ActivateAgent(target);
+            }
+
+            return;
+        }
+
         var douyin = FindDouyinWindow();
         if (douyin is null)
         {
@@ -301,6 +427,24 @@ public sealed class DouyinController : ICodexFocusActions
 
     public bool ActivateDouyinForTest()
     {
+        var win = embeddedWindow;
+        if (win is not null)
+        {
+            InvokeOnUi(() =>
+            {
+                if (win.WindowState == System.Windows.WindowState.Minimized)
+                {
+                    win.WindowState = System.Windows.WindowState.Normal;
+                }
+
+                win.Show();
+                win.Activate();
+                return true;
+            });
+            log("已切到内置抖音小窗");
+            return true;
+        }
+
         var douyin = FindDouyinWindow();
         if (douyin is null)
         {
@@ -330,11 +474,27 @@ public sealed class DouyinController : ICodexFocusActions
 
     public async Task SendDouyinClearScreenAsync()
     {
+        var win = embeddedWindow;
+        if (win is not null)
+        {
+            await InvokeOnUiAsync(() => win.SendKeyAsync("j", 74)).ConfigureAwait(false);
+            log("已向内置抖音小窗发送：清屏 (J)");
+            return;
+        }
+
         await SendDouyinShortcutAsync(NativeMethods.VkJ, withAlt: false, "清屏 (J)").ConfigureAwait(false);
     }
 
     public async Task SendDouyinMiniPlayerAsync()
     {
+        var win = embeddedWindow;
+        if (win is not null)
+        {
+            await InvokeOnUiAsync(() => win.SendKeyAsync("u", 85)).ConfigureAwait(false);
+            log("已向内置抖音小窗发送：小窗快捷键 (U)");
+            return;
+        }
+
         // If PiP is already open, close it and restore parent window
         var existingPip = FindPipWindowCandidate();
         if (existingPip is not null)
@@ -401,6 +561,18 @@ public sealed class DouyinController : ICodexFocusActions
 
     public void ClosePinnedDouyinWindow()
     {
+        var win = embeddedWindow;
+        if (win is not null)
+        {
+            embeddedWindow = null;
+            InvokeOnUi(() =>
+            {
+                win.Close();
+                return true;
+            });
+            log("已同步关闭内置抖音小窗");
+        }
+
         if (pipDouyinHandle != IntPtr.Zero && NativeMethods.IsWindowVisible(pipDouyinHandle))
         {
             NativeMethods.PostMessageW(pipDouyinHandle, NativeMethods.WmClose, IntPtr.Zero, IntPtr.Zero);
@@ -419,6 +591,19 @@ public sealed class DouyinController : ICodexFocusActions
 
     public bool SetDouyinTopmost(bool topmost)
     {
+        var win = embeddedWindow;
+        if (win is not null)
+        {
+            settings.DouyinAlwaysOnTop = topmost;
+            InvokeOnUi(() =>
+            {
+                win.ApplyWindowChromeState();
+                return true;
+            });
+            log($"已{(topmost ? "开启" : "取消")}内置抖音小窗置顶");
+            return true;
+        }
+
         var handle = pinnedDouyinHandle != IntPtr.Zero
             ? pinnedDouyinHandle
             : FindDouyinWindow()?.Handle ?? IntPtr.Zero;
@@ -435,6 +620,20 @@ public sealed class DouyinController : ICodexFocusActions
 
     public bool ApplyDouyinWindowSize(int width, int height, bool topmost)
     {
+        var win = embeddedWindow;
+        if (win is not null)
+        {
+            settings.DouyinAlwaysOnTop = topmost;
+            InvokeOnUi(() =>
+            {
+                win.ApplyTargetSize(width, height);
+                win.ApplyWindowChromeState();
+                return true;
+            });
+            log($"已调整内置抖音小窗为 {width}x{height}（置顶：{(topmost ? "开" : "关")}）");
+            return true;
+        }
+
         var douyin = FindDouyinWindow();
         if (douyin is null)
         {
@@ -459,7 +658,7 @@ public sealed class DouyinController : ICodexFocusActions
 
     public void SyncDouyinAspectRatioIfResized()
     {
-        if (!settings.DouyinAspectRatioLocked || settings.DouyinAspectWidth <= 0 || settings.DouyinAspectHeight <= 0)
+        if (IsEmbeddedWindowOpen || !settings.DouyinAspectRatioLocked || settings.DouyinAspectWidth <= 0 || settings.DouyinAspectHeight <= 0)
         {
             return;
         }
@@ -536,68 +735,93 @@ public sealed class DouyinController : ICodexFocusActions
 
     public bool LaunchMiniDouyin()
     {
-        // If a bound Douyin mini-window is already open, just focus it instead of opening a duplicate
-        if (pinnedDouyinHandle != IntPtr.Zero)
+        var existingEmbedded = embeddedWindow;
+        if (existingEmbedded is not null)
         {
-            var existing = windowActivator.FindByHandle(pinnedDouyinHandle);
-            if (existing is not null)
+            InvokeOnUi(() =>
             {
-                windowActivator.Activate(existing, settings.DouyinAlwaysOnTop);
-                log("抖音小窗已打开，已直接切到现有小窗（避免重复打开）");
+                if (existingEmbedded.WindowState == System.Windows.WindowState.Minimized)
+                {
+                    existingEmbedded.WindowState = System.Windows.WindowState.Normal;
+                }
+
+                existingEmbedded.Show();
+                existingEmbedded.Activate();
                 return true;
-            }
-        }
-
-        var width = settings.DouyinTargetWidth;
-        var height = settings.DouyinTargetHeight;
-        var existingHandles = windowActivator.EnumerateWindows()
-            .Select(w => w.Handle)
-            .ToHashSet();
-
-        var edgePaths = new[]
-        {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft", "Edge", "Application", "msedge.exe"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft", "Edge", "Application", "msedge.exe")
-        };
-
-        var browserPath = edgePaths.FirstOrDefault(File.Exists) ?? "msedge.exe";
-        try
-        {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = browserPath,
-                Arguments = $"--app=https://www.douyin.com --window-size={width},{height}",
-                UseShellExecute = true
             });
-            log($"已启动低内存 Edge 抖音小窗（{width}x{height}），正在自动绑定窗口...");
-            _ = AutoBindNewDouyinWindowAsync(existingHandles, width, height);
+            log("内置抖音小窗已打开，已直接切到现有小窗");
             return true;
         }
-        catch (Exception ex)
+
+        var ok = InvokeOnUi(() =>
         {
-            log($"启动抖音小窗失败：{ex.Message}");
-            return false;
-        }
+            var win = new EmbeddedDouyinWindow(
+                settings,
+                topmost => onEmbeddedTopmostChanged?.Invoke(topmost),
+                pure => onEmbeddedPureModeChanged?.Invoke(pure),
+                log);
+            win.Closed += (_, _) =>
+            {
+                if (ReferenceEquals(embeddedWindow, win))
+                {
+                    embeddedWindow = null;
+                    log("内置抖音小窗已关闭");
+                }
+            };
+            embeddedWindow = win;
+            win.Show();
+            win.Activate();
+            return true;
+        });
+
+        return ok;
     }
 
-    private async Task AutoBindNewDouyinWindowAsync(HashSet<IntPtr> existingHandles, int width, int height)
+    private static T InvokeOnUi<T>(Func<T> func)
     {
-        for (var i = 0; i < 30; i++)
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
         {
-            await Task.Delay(250).ConfigureAwait(false);
-            var candidate = windowActivator.EnumerateWindows()
-                .FirstOrDefault(w => !existingHandles.Contains(w.Handle) &&
-                                     w.ProcessId != Environment.ProcessId &&
-                                     w.Area > 10_000 &&
-                                     (string.Equals(w.ProcessName, "msedge", StringComparison.OrdinalIgnoreCase) ||
-                                      w.Title.Contains("抖音", StringComparison.OrdinalIgnoreCase)));
-            if (candidate is not null)
-            {
-                PinDouyinWindow(candidate);
-                windowActivator.ResizeWindow(candidate, width, height, settings.DouyinAlwaysOnTop);
-                return;
-            }
+            return func();
         }
+
+        return dispatcher.Invoke(func);
+    }
+
+    private static async Task<T> InvokeOnUiAsync<T>(Func<T> func)
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            return func();
+        }
+
+        return await dispatcher.InvokeAsync(func).Task.ConfigureAwait(false);
+    }
+
+    private static async Task<T> InvokeOnUiAsync<T>(Func<Task<T>> func)
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            return await func().ConfigureAwait(false);
+        }
+
+        var innerTask = await dispatcher.InvokeAsync(func).Task.ConfigureAwait(false);
+        return await innerTask.ConfigureAwait(false);
+    }
+
+    private static async Task InvokeOnUiAsync(Func<Task> func)
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            await func().ConfigureAwait(false);
+            return;
+        }
+
+        var innerTask = await dispatcher.InvokeAsync(func).Task.ConfigureAwait(false);
+        await innerTask.ConfigureAwait(false);
     }
 
     private bool ActivateAgent(AgentTarget target)

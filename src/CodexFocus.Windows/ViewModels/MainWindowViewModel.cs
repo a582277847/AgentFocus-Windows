@@ -230,6 +230,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
             {
                 settings.DouyinCustomTitle = next;
                 OnPropertyChanged();
+                douyinController.PushEmbeddedUiSettings();
                 ScheduleSettingsSave();
             }
         }
@@ -251,6 +252,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
                 ActiveUiProfile.RightScale = scaled;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(ActiveRightScaleLabel));
+                douyinController.PushEmbeddedUiSettings();
                 ScheduleSettingsSave();
             }
         }
@@ -270,6 +272,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
                 ActiveUiProfile.BottomScale = scaled;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(ActiveBottomScaleLabel));
+                douyinController.PushEmbeddedUiSettings();
                 ScheduleSettingsSave();
             }
         }
@@ -289,6 +292,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
                 ActiveUiProfile.ControlScale = scaled;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(ActiveControlScaleLabel));
+                douyinController.PushEmbeddedUiSettings();
                 ScheduleSettingsSave();
             }
         }
@@ -535,7 +539,25 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     private DouyinController CreateDouyinController()
     {
         var previousHandle = douyinController?.PinnedDouyinHandle ?? IntPtr.Zero;
+        var existingEmbedded = douyinController?.GetEmbeddedWindow();
         var controller = new DouyinController(windowActivator, settings, AddLog);
+        controller.AttachEmbeddedCallbacks(
+            existingEmbedded,
+            topmost =>
+            {
+                if (douyinAlwaysOnTop != topmost)
+                {
+                    douyinAlwaysOnTop = topmost;
+                    OnPropertyChanged(nameof(DouyinAlwaysOnTop));
+                }
+
+                ScheduleSettingsSave();
+            },
+            pure =>
+            {
+                OnPropertyChanged(nameof(PureVideoButtonText));
+                ScheduleSettingsSave();
+            });
         if (previousHandle != IntPtr.Zero)
         {
             var match = windowActivator.FindByHandle(previousHandle);
@@ -776,6 +798,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
 
         settingsStore.Save(settings);
         NotifyActiveUiProfileChanged();
+        douyinController.PushEmbeddedUiSettings();
         AddLog($"已重置{(IsLandscapeMode ? "16:9 横屏" : "9:16 竖屏")}界面缩放为默认值");
     }
 
@@ -784,6 +807,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         settings.DouyinPureVideoMode = !settings.DouyinPureVideoMode;
         settingsStore.Save(settings);
         OnPropertyChanged(nameof(PureVideoButtonText));
+        douyinController.PushEmbeddedUiSettings();
         AddLog(settings.DouyinPureVideoMode
             ? "已开启纯净单窗模式（仅隐藏界面元素，不强行置顶）"
             : "已退出纯净单窗模式，恢复界面元素");

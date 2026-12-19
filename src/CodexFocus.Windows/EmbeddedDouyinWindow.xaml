@@ -1,0 +1,147 @@
+<Window x:Class="CodexFocus.Windows.EmbeddedDouyinWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="带薪思考 · 灵感缓存区"
+        Icon="Assets/DouyinMiniIcon.ico"
+        Width="360"
+        Height="670"
+        MinWidth="240"
+        MinHeight="180"
+        Background="#0F172A"
+        WindowStyle="None"
+        AllowsTransparency="False"
+        ResizeMode="CanResize"
+        ShowInTaskbar="True">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="30"
+                      ResizeBorderThickness="6"
+                      CornerRadius="0"
+                      GlassFrameThickness="0"
+                      UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <Style x:Key="TitleBarButton" TargetType="Button">
+            <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#CBD5E1"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="7,0"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1E293B"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#334155"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CloseTitleBarButton" TargetType="Button" BasedOn="{StaticResource TitleBarButton}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#DC2626"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#B91C1C"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="30"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Custom Slim Title Bar -->
+        <DockPanel Grid.Row="0" Background="#0F172A" LastChildFill="True">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="PinButton"
+                        Style="{StaticResource TitleBarButton}"
+                        Click="PinButton_Click"
+                        ToolTip="置顶 / 取消置顶"
+                        Content="📌"/>
+                <Button x:Name="PureModeButton"
+                        Style="{StaticResource TitleBarButton}"
+                        Click="PureModeButton_Click"
+                        ToolTip="纯净单窗模式（隐藏界面按钮）"
+                        Content="纯净"
+                        FontSize="11"/>
+                <Button Style="{StaticResource TitleBarButton}"
+                        Click="ReloadButton_Click"
+                        ToolTip="刷新页面"
+                        Content="↻"
+                        FontSize="13"/>
+                <Button Style="{StaticResource TitleBarButton}"
+                        Click="MinimizeButton_Click"
+                        ToolTip="最小化"
+                        Content="─"
+                        Padding="9,0"/>
+                <Button Style="{StaticResource CloseTitleBarButton}"
+                        Click="CloseButton_Click"
+                        ToolTip="关闭小窗"
+                        Content="✕"
+                        Padding="10,0"/>
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,6,0">
+                <Image Source="Assets/DouyinMiniIcon.png"
+                       Width="18"
+                       Height="18"
+                       RenderOptions.BitmapScalingMode="HighQuality"
+                       Margin="0,0,7,0"/>
+                <TextBlock x:Name="TitleTextBlock"
+                           Text="带薪思考 · 灵感缓存区"
+                           Foreground="#E2E8F0"
+                           FontSize="12"
+                           FontWeight="Medium"
+                           TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center"/>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Built-in WebView2 Douyin Player -->
+        <Grid Grid.Row="1" Background="#000000">
+            <wv2:WebView2 x:Name="WebView" DefaultBackgroundColor="Black"/>
+            <Border x:Name="LoadingOverlay"
+                    Background="#0F172A"
+                    HorizontalAlignment="Stretch"
+                    VerticalAlignment="Stretch">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock x:Name="LoadingText"
+                               Text="正在加载内置抖音小窗..."
+                               Foreground="#94A3B8"
+                               FontSize="13"
+                               HorizontalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>
