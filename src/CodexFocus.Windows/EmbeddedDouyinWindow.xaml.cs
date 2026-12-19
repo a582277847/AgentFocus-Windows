@@ -15,6 +15,8 @@ namespace CodexFocus.Windows;
 public partial class EmbeddedDouyinWindow : Window
 {
     private const int TitleBarHeight = 30;
+    private const int FrameHorizontalPadding = 12; // 1px border + 5px margin on left & right
+    private const int FrameBottomPadding = 6;      // 1px border + 5px margin on bottom
     private const int WmSizing = 0x0214;
     private const int WmszLeft = 1;
     private const int WmszRight = 2;
@@ -122,8 +124,8 @@ public partial class EmbeddedDouyinWindow : Window
 
     public void ApplyTargetSize(int videoWidth, int videoHeight)
     {
-        Width = Math.Clamp(videoWidth, 240, 1200);
-        Height = Math.Clamp(videoHeight + TitleBarHeight, 180, 1400);
+        Width = Math.Clamp(videoWidth + FrameHorizontalPadding, 240, 1200);
+        Height = Math.Clamp(videoHeight + TitleBarHeight + FrameBottomPadding, 180, 1400);
         _ = PushUiSettingsAsync();
     }
 
@@ -339,7 +341,8 @@ public partial class EmbeddedDouyinWindow : Window
         {
             var rect = Marshal.PtrToStructure<NativeRect>(lParam);
             var dpi = VisualTreeHelper.GetDpi(this);
-            var titleBarPx = (int)Math.Round(TitleBarHeight * dpi.DpiScaleY);
+            var chromeW = (int)Math.Round(FrameHorizontalPadding * dpi.DpiScaleX);
+            var chromeH = (int)Math.Round((TitleBarHeight + FrameBottomPadding) * dpi.DpiScaleY);
             var ratio = (double)settings.DouyinAspectWidth / settings.DouyinAspectHeight;
 
             var edge = wParam.ToInt32();
@@ -348,14 +351,14 @@ public partial class EmbeddedDouyinWindow : Window
 
             if (edge is WmszTop or WmszBottom)
             {
-                var videoH = Math.Max(120, height - titleBarPx);
-                var targetW = (int)Math.Round(videoH * ratio);
+                var videoH = Math.Max(120, height - chromeH);
+                var targetW = (int)Math.Round(videoH * ratio) + chromeW;
                 rect.Right = rect.Left + targetW;
             }
             else
             {
-                var targetVideoH = (int)Math.Round(width / ratio);
-                var targetH = targetVideoH + titleBarPx;
+                var videoW = Math.Max(180, width - chromeW);
+                var targetH = (int)Math.Round(videoW / ratio) + chromeH;
                 if (edge is WmszTopLeft or WmszTopRight)
                 {
                     rect.Top = rect.Bottom - targetH;
