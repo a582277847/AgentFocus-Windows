@@ -31,6 +31,7 @@ var tests = new (string Name, Action Body)[]
     ("Antigravity event reader tags Orca source", AntigravityAndMiniDouyinTests.AntigravityEventReaderTagsOrcaSource),
     ("Codex transcript reader tags Orca Desktop sessions", AntigravityAndMiniDouyinTests.CodexTranscriptReaderTagsOrcaDesktopSessions),
     ("Monitor returns to Orca when event targets Orca", AntigravityAndMiniDouyinTests.MonitorReturnsToOrcaWhenEventTargetsOrca),
+    ("Multi-bot parallel tasks only pause when all finish", AntigravityAndMiniDouyinTests.MultiBotParallelTasksOnlyPauseWhenAllFinish),
 };
 
 var failed = 0;

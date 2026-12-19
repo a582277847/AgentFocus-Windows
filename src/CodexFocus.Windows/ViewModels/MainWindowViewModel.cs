@@ -26,6 +26,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     private CodexActivityMonitor codexMonitor;
     private CodexActivityMonitor antigravityMonitor;
     private DouyinController douyinController;
+    private MultiAgentFocusCoordinator focusCoordinator;
     private bool tickRunning;
     private int tickCounter;
     private string statusText = "初始化中";
@@ -68,6 +69,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         ApplySettingsToProperties();
 
         douyinController = CreateDouyinController();
+        focusCoordinator = CreateFocusCoordinator();
         codexMonitor = CreateCodexMonitor();
         antigravityMonitor = CreateAntigravityMonitor();
         uiConfigServer = new LocalUiConfigServer(() => settings, AddLog);
@@ -483,6 +485,25 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         uiConfigServer.Dispose();
     }
 
+    private MultiAgentFocusCoordinator CreateFocusCoordinator()
+    {
+        return new MultiAgentFocusCoordinator(
+            douyinController,
+            () =>
+            {
+                var agWaiting = antigravityMonitor?.State == FocusMonitorState.WaitingApproval;
+                var cxWaiting = codexMonitor?.State == FocusMonitorState.WaitingApproval;
+                if (agWaiting || cxWaiting)
+                {
+                    return false;
+                }
+
+                return antigravityMonitor?.State == FocusMonitorState.Busy ||
+                       codexMonitor?.State == FocusMonitorState.Busy;
+            },
+            AddLog);
+    }
+
     private CodexActivityMonitor CreateCodexMonitor()
     {
         var reader = new CodexTranscriptReader(
@@ -491,7 +512,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
             includeOrca: settings.MonitorOrca);
         return new CodexActivityMonitor(
             reader,
-            douyinController,
+            focusCoordinator,
             TimeSpan.FromSeconds(settings.TaskSwitchDelaySeconds),
             () => DateTimeOffset.UtcNow,
             AgentTarget.Codex);
@@ -505,7 +526,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
             includeOrca: settings.MonitorOrca);
         return new CodexActivityMonitor(
             reader,
-            douyinController,
+            focusCoordinator,
             TimeSpan.FromSeconds(settings.TaskSwitchDelaySeconds),
             () => DateTimeOffset.UtcNow,
             AgentTarget.Antigravity);
@@ -536,6 +557,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
             InstallAntigravityHook();
         }
 
+        focusCoordinator = CreateFocusCoordinator();
         codexMonitor = CreateCodexMonitor();
         antigravityMonitor = CreateAntigravityMonitor();
 
@@ -561,6 +583,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         timer.Stop();
         codexMonitor.Stop();
         antigravityMonitor.Stop();
+        focusCoordinator.Reset();
         IsMonitoring = false;
         StatusText = "已停止";
         AddLog("停止监听");
@@ -677,6 +700,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         settingsStore.Save(settings);
         startupRegistry.SetEnabled(settings.StartWithWindows);
         douyinController = CreateDouyinController();
+        focusCoordinator = CreateFocusCoordinator();
         AddLog("设置已保存");
     }
 

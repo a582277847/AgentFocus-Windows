@@ -11,6 +11,7 @@ public sealed class CodexActivityMonitor
     private readonly AgentTarget target;
     private readonly string targetName;
     private string? observedEventKey;
+    private HashSet<string> baselineActiveKeys = new(StringComparer.Ordinal);
     private CodexTaskEvent? activeStartEvent;
     private DateTimeOffset? activeStartedAt;
     private string? activeApprovalCallId;
@@ -48,6 +49,9 @@ public sealed class CodexActivityMonitor
     public void Start()
     {
         observedEventKey = transcriptSource.LatestTaskEvent()?.Key;
+        baselineActiveKeys = transcriptSource.ActiveIncompleteTasks()
+            .Select(e => e.Key)
+            .ToHashSet(StringComparer.Ordinal);
         activeStartEvent = null;
         activeStartedAt = null;
         activeApprovalCallId = null;
@@ -60,6 +64,7 @@ public sealed class CodexActivityMonitor
     public void Stop()
     {
         observedEventKey = null;
+        baselineActiveKeys.Clear();
         activeStartEvent = null;
         activeStartedAt = null;
         activeApprovalCallId = null;
@@ -186,7 +191,26 @@ public sealed class CodexActivityMonitor
         var returnTarget = EffectiveTarget;
         var returnName = returnTarget.DisplayName();
         observedEventKey = completion.Key;
-        var shouldPauseAndReturn = currentlyInDouyin;
+
+        // If other concurrent tasks from the same source are still running (e.g. Orca multi-bot group chat),
+        // seamlessly hand off tracking to the next active task instead of pausing Douyin prematurely.
+        var nextActive = transcriptSource.ActiveIncompleteTasks()
+            .FirstOrDefault(e =>
+                !baselineActiveKeys.Contains(e.Key) &&
+                (!string.Equals(e.TurnId, completion.TurnId, StringComparison.Ordinal) ||
+                 !string.Equals(e.Path, completion.Path, StringComparison.OrdinalIgnoreCase)));
+        if (nextActive is not null)
+        {
+            activeStartEvent = nextActive;
+            activeApprovalCallId = null;
+            State = FocusMonitorState.Busy;
+            StatusText = switchedToDouyin
+                ? $"{EffectiveTarget.DisplayName()} 仍有并行任务进行中，继续留在抖音"
+                : $"{EffectiveTarget.DisplayName()} 仍有并行任务进行中";
+            return;
+        }
+
+        var shouldPauseAndReturn = currentlyInDouyin || actions.IsInDouyin;
         activeStartEvent = null;
         activeStartedAt = null;
         activeApprovalCallId = null;

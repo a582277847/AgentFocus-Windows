@@ -40,6 +40,27 @@ public sealed class CodexTranscriptReader : ICodexTranscriptSource
             .LastOrDefault();
     }
 
+    public IReadOnlyList<CodexTaskEvent> ActiveIncompleteTasks()
+    {
+        var activeCutoff = nowProvider() - TimeSpan.FromMinutes(30);
+        var active = new List<CodexTaskEvent>();
+        foreach (var item in RecentSessionFiles())
+        {
+            var latest = LatestTaskEventInFile(item.Path, item.Target);
+            if (latest is not null &&
+                latest.Kind == CodexTranscriptEventKind.TaskStarted &&
+                latest.Timestamp >= activeCutoff)
+            {
+                active.Add(latest);
+            }
+        }
+
+        return active
+            .OrderBy(e => e.Timestamp)
+            .ThenBy(e => e.LineNumber)
+            .ToList();
+    }
+
     public CodexSessionState CurrentSessionStateAfter(CodexTaskEvent startEvent)
     {
         if (!File.Exists(startEvent.Path))

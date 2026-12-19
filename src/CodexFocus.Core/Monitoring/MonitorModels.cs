@@ -32,10 +32,14 @@ public interface ICodexTranscriptSource
     CodexTaskEvent? LatestTaskEvent();
 
     CodexSessionState CurrentSessionStateAfter(CodexTaskEvent startEvent);
+
+    IReadOnlyList<CodexTaskEvent> ActiveIncompleteTasks() => [];
 }
 
 public interface ICodexFocusActions
 {
+    bool IsInDouyin => false;
+
     Task ResumeDouyinAsync(CancellationToken cancellationToken);
 
     Task PauseDouyinAndReturnToCodexAsync(CancellationToken cancellationToken);

@@ -145,17 +145,80 @@ internal static class AntigravityAndMiniDouyinTests
         TestAssert.Equal(AgentTarget.Orca, actions.LastReturnTarget);
     }
 
+    public static void MultiBotParallelTasksOnlyPauseWhenAllFinish()
+    {
+        var now = DateTimeOffset.Parse("2026-12-19T08:00:00Z");
+        var agSource = new StubOrcaSource();
+        var cxSource = new StubOrcaSource();
+        var innerActions = new StubTargetCapturingActions();
+
+        CodexActivityMonitor? agMonitor = null;
+        CodexActivityMonitor? cxMonitor = null;
+        var coordinator = new MultiAgentFocusCoordinator(
+            innerActions,
+            () => agMonitor?.State == FocusMonitorState.Busy || cxMonitor?.State == FocusMonitorState.Busy);
+
+        agMonitor = new CodexActivityMonitor(agSource, coordinator, TimeSpan.Zero, () => now, AgentTarget.Antigravity);
+        cxMonitor = new CodexActivityMonitor(cxSource, coordinator, TimeSpan.Zero, () => now, AgentTarget.Codex);
+        agMonitor.Start();
+        cxMonitor.Start();
+
+        // Both Antigravity bot and 2 Codex bots start simultaneously in Orca group chat
+        var agStart = new CodexTaskEvent(CodexTranscriptEventKind.TaskStarted, "ag-1", now.AddSeconds(1), "ag.jsonl", 1, AgentTarget.Orca);
+        var cxStart1 = new CodexTaskEvent(CodexTranscriptEventKind.TaskStarted, "cx-1", now.AddSeconds(1), "cx1.jsonl", 1, AgentTarget.Orca);
+        var cxStart2 = new CodexTaskEvent(CodexTranscriptEventKind.TaskStarted, "cx-2", now.AddSeconds(1), "cx2.jsonl", 1, AgentTarget.Orca);
+
+        agSource.Latest = agStart;
+        agSource.ActiveTasks = [agStart];
+        cxSource.Latest = cxStart1;
+        cxSource.ActiveTasks = [cxStart1, cxStart2];
+
+        agMonitor.TickAsync(CancellationToken.None).GetAwaiter().GetResult();
+        cxMonitor.TickAsync(CancellationToken.None).GetAwaiter().GetResult();
+
+        // Should only resume Douyin ONCE even though both monitors are active
+        TestAssert.Equal(1, innerActions.ResumeCount);
+        TestAssert.Equal(0, innerActions.PauseCount);
+
+        // Codex bot 1 finishes at 6s while Codex bot 2 and Antigravity bot are still running
+        cxSource.Completion = new CodexTaskEvent(CodexTranscriptEventKind.TaskComplete, "cx-1", now.AddSeconds(6), "cx1.jsonl", 2, AgentTarget.Orca);
+        cxSource.ActiveTasks = [cxStart2];
+        cxMonitor.TickAsync(CancellationToken.None).GetAwaiter().GetResult();
+        TestAssert.Equal(0, innerActions.PauseCount);
+        TestAssert.Equal(FocusMonitorState.Busy, cxMonitor.State);
+
+        // Codex bot 2 finishes at 7s while Antigravity bot is still running (12s)
+        cxSource.Completion = new CodexTaskEvent(CodexTranscriptEventKind.TaskComplete, "cx-2", now.AddSeconds(7), "cx2.jsonl", 2, AgentTarget.Orca);
+        cxSource.ActiveTasks = [];
+        cxMonitor.TickAsync(CancellationToken.None).GetAwaiter().GetResult();
+        TestAssert.Equal(0, innerActions.PauseCount);
+        TestAssert.Equal(FocusMonitorState.Idle, cxMonitor.State);
+
+        // Antigravity bot finally finishes at 12s -> now ALL bots are done, pause & return to Orca ONCE
+        agSource.Completion = new CodexTaskEvent(CodexTranscriptEventKind.TaskComplete, "ag-1", now.AddSeconds(12), "ag.jsonl", 2, AgentTarget.Orca);
+        agSource.ActiveTasks = [];
+        agMonitor.TickAsync(CancellationToken.None).GetAwaiter().GetResult();
+        TestAssert.Equal(1, innerActions.PauseCount);
+        TestAssert.Equal(AgentTarget.Orca, innerActions.LastReturnTarget);
+    }
+
     private sealed class StubOrcaSource : ICodexTranscriptSource
     {
         public CodexTaskEvent? Latest { get; set; }
         public CodexTaskEvent? Completion { get; set; }
+        public IReadOnlyList<CodexTaskEvent> ActiveTasks { get; set; } = [];
         public CodexTaskEvent? LatestTaskEvent() => Latest;
-        public CodexSessionState CurrentSessionStateAfter(CodexTaskEvent startEvent) => new(Completion, null);
+        public CodexSessionState CurrentSessionStateAfter(CodexTaskEvent startEvent)
+            => Completion is not null && string.Equals(Completion.TurnId, startEvent.TurnId, StringComparison.Ordinal)
+                ? new(Completion, null)
+                : new(null, null);
+        public IReadOnlyList<CodexTaskEvent> ActiveIncompleteTasks() => ActiveTasks;
     }
 
     private sealed class StubTargetCapturingActions : ICodexFocusActions
     {
         public int ResumeCount { get; private set; }
+        public int PauseCount { get; private set; }
         public AgentTarget? LastReturnTarget { get; private set; }
         public Task ResumeDouyinAsync(CancellationToken cancellationToken)
         {
@@ -164,11 +227,13 @@ internal static class AntigravityAndMiniDouyinTests
         }
         public Task PauseDouyinAndReturnToCodexAsync(CancellationToken cancellationToken)
         {
+            PauseCount++;
             LastReturnTarget = AgentTarget.Codex;
             return Task.CompletedTask;
         }
         public Task PauseDouyinAndReturnAsync(AgentTarget target, CancellationToken cancellationToken)
         {
+            PauseCount++;
             LastReturnTarget = target;
             return Task.CompletedTask;
         }

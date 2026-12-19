@@ -40,6 +40,32 @@ public sealed class AntigravityEventReader : ICodexTranscriptSource
         return latest;
     }
 
+    public IReadOnlyList<CodexTaskEvent> ActiveIncompleteTasks()
+    {
+        if ((!includeAntigravity && !includeOrca) || !File.Exists(eventFilePath))
+        {
+            return [];
+        }
+
+        var activeCutoff = DateTimeOffset.UtcNow - TimeSpan.FromMinutes(30);
+        var latestByTurn = new Dictionary<string, CodexTaskEvent>(StringComparer.Ordinal);
+        var lines = ReadAllLinesShared(eventFilePath);
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var parsed = TryParseEvent(lines[i], eventFilePath, i + 1, includeAntigravity, includeOrca);
+            if (parsed is not null)
+            {
+                latestByTurn[parsed.TurnId] = parsed;
+            }
+        }
+
+        return latestByTurn.Values
+            .Where(e => e.Kind == CodexTranscriptEventKind.TaskStarted && e.Timestamp >= activeCutoff)
+            .OrderBy(e => e.Timestamp)
+            .ThenBy(e => e.LineNumber)
+            .ToList();
+    }
+
     public CodexSessionState CurrentSessionStateAfter(CodexTaskEvent startEvent)
     {
         if (!File.Exists(eventFilePath))
