@@ -95,8 +95,9 @@ public partial class EmbeddedDouyinWindow : Window
             };
 
             webViewReady = true;
-            core.Navigate("https://www.douyin.com/?recommend=1");
-            log("已启动内置抖音小窗（推荐流，免装扩展）");
+            var initialUrl = AppSettings.NormalizeUrl(settings.MiniWindowUrl);
+            core.Navigate(initialUrl);
+            log($"已启动内置小窗：{initialUrl}");
         }
         catch (Exception ex)
         {
@@ -110,6 +111,17 @@ public partial class EmbeddedDouyinWindow : Window
         hwndSource?.RemoveHook(WndProc);
         hwndSource = null;
         webViewReady = false;
+    }
+
+    public void NavigateTo(string url)
+    {
+        var normalized = AppSettings.NormalizeUrl(url);
+        settings.MiniWindowUrl = normalized;
+        if (webViewReady && WebView.CoreWebView2 is not null)
+        {
+            WebView.CoreWebView2.Navigate(normalized);
+            log($"内置小窗已切换至：{normalized}");
+        }
     }
 
     public void ApplyWindowChromeState()
@@ -421,14 +433,16 @@ public partial class EmbeddedDouyinWindow : Window
         return $$"""
             (() => {
               const CSS = {{cssJson}};
+              const isDouyin = () => (location.hostname || '').toLowerCase().includes('douyin.com');
               function injectStyle() {
-                if (!document.head || document.getElementById('dy-embedded-mini-style')) return;
+                if (!isDouyin() || !document.head || document.getElementById('dy-embedded-mini-style')) return;
                 const style = document.createElement('style');
                 style.id = 'dy-embedded-mini-style';
                 style.textContent = CSS;
                 document.head.appendChild(style);
               }
               function tagOverlayElements() {
+                if (!isDouyin()) return;
                 const vw = window.innerWidth, vh = window.innerHeight;
                 if (vw > 760 && vh > 620) return;
                 document.querySelectorAll('div,button,a,span').forEach(el => {

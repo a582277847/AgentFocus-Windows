@@ -124,6 +124,31 @@ public sealed class DouyinController : ICodexFocusActions
         dispatcher.BeginInvoke(() => _ = win.PushUiSettingsAsync());
     }
 
+    public void NavigateMiniWindow(string url)
+    {
+        var normalized = AppSettings.NormalizeUrl(url);
+        settings.MiniWindowUrl = normalized;
+        var win = embeddedWindow;
+        if (win is not null)
+        {
+            InvokeOnUi(() =>
+            {
+                if (win.WindowState == System.Windows.WindowState.Minimized)
+                {
+                    win.WindowState = System.Windows.WindowState.Normal;
+                }
+
+                win.Show();
+                win.Activate();
+                win.NavigateTo(normalized);
+                return true;
+            });
+            return;
+        }
+
+        LaunchMiniDouyin();
+    }
+
     public void PinDouyinWindow(WindowMatch? match)
     {
         if (match is null)

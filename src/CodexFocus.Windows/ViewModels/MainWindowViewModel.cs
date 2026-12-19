@@ -96,6 +96,10 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         TestAntigravityCommand = new RelayCommand(() => douyinController.ActivateAntigravityForTest());
         TestOrcaCommand = new RelayCommand(() => douyinController.ActivateOrcaForTest());
         LaunchMiniDouyinCommand = new RelayCommand(() => douyinController.LaunchMiniDouyin());
+        NavigateMiniWindowCommand = new RelayCommand(() => NavigateToUrl(MiniWindowUrl));
+        OpenDouyinPresetCommand = new RelayCommand(() => NavigateToUrl("https://www.douyin.com/?recommend=1"));
+        OpenBilibiliPresetCommand = new RelayCommand(() => NavigateToUrl("https://www.bilibili.com"));
+        OpenYoutubePresetCommand = new RelayCommand(() => NavigateToUrl("https://www.youtube.com"));
         ApplyDouyinSizeCommand = new RelayCommand(ApplyCurrentDouyinSize);
         SetPortraitRatioCommand = new RelayCommand(() => SetAspectRatio(9, 16, 360));
         SetLandscapeRatioCommand = new RelayCommand(() => SetAspectRatio(16, 9, 480));
@@ -163,6 +167,14 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     public RelayCommand TestOrcaCommand { get; }
 
     public RelayCommand LaunchMiniDouyinCommand { get; }
+
+    public RelayCommand NavigateMiniWindowCommand { get; }
+
+    public RelayCommand OpenDouyinPresetCommand { get; }
+
+    public RelayCommand OpenBilibiliPresetCommand { get; }
+
+    public RelayCommand OpenYoutubePresetCommand { get; }
 
     public RelayCommand ApplyDouyinSizeCommand { get; }
 
@@ -240,6 +252,30 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
                 ScheduleSettingsSave();
             }
         }
+    }
+
+    public string MiniWindowUrl
+    {
+        get => settings.MiniWindowUrl;
+        set
+        {
+            var next = value ?? "";
+            if (!string.Equals(settings.MiniWindowUrl, next, StringComparison.Ordinal))
+            {
+                settings.MiniWindowUrl = next;
+                OnPropertyChanged();
+                ScheduleSettingsSave();
+            }
+        }
+    }
+
+    private void NavigateToUrl(string url)
+    {
+        var normalized = AppSettings.NormalizeUrl(url);
+        settings.MiniWindowUrl = normalized;
+        OnPropertyChanged(nameof(MiniWindowUrl));
+        settingsStore.Save(settings);
+        douyinController.NavigateMiniWindow(normalized);
     }
 
     public string CurrentUiProfileTitle => IsLandscapeMode ? "当前调节：16:9 横屏界面" : "当前调节：9:16 竖屏界面";
@@ -434,6 +470,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
                 settings.DouyinTargetWidth = clamped;
                 OnPropertyChanged(nameof(DouyinTargetHeight));
                 OnPropertyChanged(nameof(DouyinSizeLabel));
+            OnPropertyChanged(nameof(MiniWindowUrl));
                 ApplyCurrentDouyinSize();
             }
         }
@@ -449,6 +486,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
                 settings.DouyinAspectWidth = douyinAspectWidth;
                 OnPropertyChanged(nameof(DouyinTargetHeight));
                 OnPropertyChanged(nameof(DouyinSizeLabel));
+            OnPropertyChanged(nameof(MiniWindowUrl));
             }
         }
     }
@@ -463,6 +501,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
                 settings.DouyinAspectHeight = douyinAspectHeight;
                 OnPropertyChanged(nameof(DouyinTargetHeight));
                 OnPropertyChanged(nameof(DouyinSizeLabel));
+            OnPropertyChanged(nameof(MiniWindowUrl));
             }
         }
     }
@@ -968,6 +1007,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(DouyinTargetWidth));
             OnPropertyChanged(nameof(DouyinTargetHeight));
             OnPropertyChanged(nameof(DouyinSizeLabel));
+            OnPropertyChanged(nameof(MiniWindowUrl));
             DouyinKeywordsText = string.Join(", ", settings.DouyinWindowKeywords);
             CodexKeywordsText = string.Join(", ", settings.CodexWindowKeywords);
             AntigravityKeywordsText = string.Join(", ", settings.AntigravityWindowKeywords);

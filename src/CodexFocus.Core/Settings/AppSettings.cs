@@ -79,6 +79,8 @@ public sealed class AppSettings
 
     public string DouyinCustomTitle { get; set; } = "带薪思考 · 灵感缓存区";
 
+    public string MiniWindowUrl { get; set; } = "https://www.douyin.com/?recommend=1";
+
     /// <summary>
     /// "Ask", "MinimizeToTray", or "Exit"
     /// </summary>
@@ -157,9 +159,30 @@ public sealed class AppSettings
             DouyinCustomTitle = "带薪思考 · 灵感缓存区";
         }
 
+        MiniWindowUrl = NormalizeUrl(MiniWindowUrl);
+
         PortraitUi ??= DouyinUiProfile.CreateDefaultPortrait();
         LandscapeUi ??= DouyinUiProfile.CreateDefaultLandscape();
         PortraitUi.Normalize();
         LandscapeUi.Normalize();
+    }
+
+    public static string NormalizeUrl(string? raw)
+    {
+        var trimmed = (raw ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            return "https://www.douyin.com/?recommend=1";
+        }
+
+        if (!trimmed.Contains("://", StringComparison.Ordinal))
+        {
+            trimmed = "https://" + trimmed;
+        }
+
+        return Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) &&
+               (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            ? uri.AbsoluteUri
+            : "https://www.douyin.com/?recommend=1";
     }
 }
