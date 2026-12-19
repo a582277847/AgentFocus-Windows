@@ -108,6 +108,11 @@
                             Content="锁比"
                             FontSize="11"/>
                     <Button Style="{StaticResource TitleBarButton}"
+                            Click="BackButton_Click"
+                            ToolTip="后退上一页"
+                            Content="←"
+                            FontSize="13"/>
+                    <Button Style="{StaticResource TitleBarButton}"
                             Click="ReloadButton_Click"
                             ToolTip="刷新页面"
                             Content="↻"

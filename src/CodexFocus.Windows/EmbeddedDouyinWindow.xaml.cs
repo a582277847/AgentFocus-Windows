@@ -88,6 +88,14 @@ public partial class EmbeddedDouyinWindow : Window
             core.Settings.IsZoomControlEnabled = false;
 
             await core.AddScriptToExecuteOnDocumentCreatedAsync(BuildBootstrapScript());
+            core.NewWindowRequested += (_, args) =>
+            {
+                args.Handled = true;
+                if (!string.IsNullOrWhiteSpace(args.Uri))
+                {
+                    core.Navigate(args.Uri);
+                }
+            };
             core.NavigationCompleted += async (_, _) =>
             {
                 LoadingOverlay.Visibility = Visibility.Collapsed;
@@ -349,6 +357,14 @@ public partial class EmbeddedDouyinWindow : Window
         settings.DouyinAspectRatioLocked = next;
         ApplyWindowChromeState();
         onLockRatioChanged(next);
+    }
+
+    private void BackButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (webViewReady && WebView.CanGoBack)
+        {
+            WebView.GoBack();
+        }
     }
 
     private void ReloadButton_Click(object sender, RoutedEventArgs e)
