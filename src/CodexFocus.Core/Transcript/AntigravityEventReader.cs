@@ -7,17 +7,21 @@ namespace CodexFocus.Core.Transcript;
 public sealed class AntigravityEventReader : ICodexTranscriptSource
 {
     private readonly string eventFilePath;
+    private readonly bool includeAntigravity;
+    private readonly bool includeOrca;
 
-    public AntigravityEventReader(string eventFilePath)
+    public AntigravityEventReader(string eventFilePath, bool includeAntigravity = true, bool includeOrca = true)
     {
         this.eventFilePath = eventFilePath;
+        this.includeAntigravity = includeAntigravity;
+        this.includeOrca = includeOrca;
     }
 
     public string EventFilePath => eventFilePath;
 
     public CodexTaskEvent? LatestTaskEvent()
     {
-        if (!File.Exists(eventFilePath))
+        if ((!includeAntigravity && !includeOrca) || !File.Exists(eventFilePath))
         {
             return null;
         }
@@ -26,7 +30,7 @@ public sealed class AntigravityEventReader : ICodexTranscriptSource
         var lines = ReadAllLinesShared(eventFilePath);
         for (var i = 0; i < lines.Count; i++)
         {
-            var parsed = TryParseEvent(lines[i], eventFilePath, i + 1);
+            var parsed = TryParseEvent(lines[i], eventFilePath, i + 1, includeAntigravity, includeOrca);
             if (parsed is not null)
             {
                 latest = parsed;
@@ -46,7 +50,7 @@ public sealed class AntigravityEventReader : ICodexTranscriptSource
         var lines = ReadAllLinesShared(eventFilePath);
         for (var i = Math.Max(0, startEvent.LineNumber); i < lines.Count; i++)
         {
-            var parsed = TryParseEvent(lines[i], eventFilePath, i + 1);
+            var parsed = TryParseEvent(lines[i], eventFilePath, i + 1, includeAntigravity: true, includeOrca: true);
             if (parsed is null)
             {
                 continue;
@@ -68,7 +72,12 @@ public sealed class AntigravityEventReader : ICodexTranscriptSource
         return new CodexSessionState(null, null);
     }
 
-    private static CodexTaskEvent? TryParseEvent(string line, string path, int lineNumber)
+    private static CodexTaskEvent? TryParseEvent(
+        string line,
+        string path,
+        int lineNumber,
+        bool includeAntigravity,
+        bool includeOrca)
     {
         if (string.IsNullOrWhiteSpace(line))
         {
@@ -96,9 +105,26 @@ public sealed class AntigravityEventReader : ICodexTranscriptSource
             };
 
             var turnId = turnElement.GetString();
-            return kind is null || string.IsNullOrWhiteSpace(turnId)
-                ? null
-                : new CodexTaskEvent(kind.Value, turnId, timestamp, path, lineNumber);
+            if (kind is null || string.IsNullOrWhiteSpace(turnId))
+            {
+                return null;
+            }
+
+            var isOrca = root.TryGetProperty("source", out var sourceElement) &&
+                         string.Equals(sourceElement.GetString(), "orca", StringComparison.OrdinalIgnoreCase);
+
+            if (isOrca && !includeOrca)
+            {
+                return null;
+            }
+
+            if (!isOrca && !includeAntigravity)
+            {
+                return null;
+            }
+
+            var targetOverride = isOrca ? AgentTarget.Orca : AgentTarget.Antigravity;
+            return new CodexTaskEvent(kind.Value, turnId, timestamp, path, lineNumber, targetOverride);
         }
         catch (JsonException)
         {

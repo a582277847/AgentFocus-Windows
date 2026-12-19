@@ -1,3 +1,5 @@
+using CodexFocus.Core.Monitoring;
+
 namespace CodexFocus.Core.Transcript;
 
 public enum CodexTranscriptEventKind
@@ -12,7 +14,8 @@ public sealed record CodexTaskEvent(
     string TurnId,
     DateTimeOffset Timestamp,
     string Path,
-    int LineNumber)
+    int LineNumber,
+    AgentTarget? TargetOverride = null)
 {
     public string Key => $"{Path}#{LineNumber}#{Kind}#{TurnId}";
 }

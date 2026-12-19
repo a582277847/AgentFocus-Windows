@@ -47,6 +47,12 @@ public sealed class AntigravityHookInstaller
 
         try
         {
+            var script = File.ReadAllText(HookScriptPath);
+            if (!script.Contains("ORCA_PANE_KEY", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
             var root = JsonNode.Parse(File.ReadAllText(HooksJsonPath)) as JsonObject;
             return root is not null && root.ContainsKey(HookKey);
         }
@@ -145,9 +151,11 @@ public sealed class AntigravityHookInstaller
                   }
                 }
                 fs.mkdirSync(path.dirname(eventFile), { recursive: true });
+                const isOrca = Boolean(process.env.ORCA_PANE_KEY || process.env.ORCA_AGENT_HOOK_PORT || process.env.ORCA_WORKTREE_ID);
                 const entry = JSON.stringify({
                   type: eventType,
                   turn_id: turnId,
+                  source: isOrca ? 'orca' : 'antigravity',
                   timestamp: new Date().toISOString()
                 }) + '\n';
                 fs.appendFileSync(eventFile, entry, 'utf8');

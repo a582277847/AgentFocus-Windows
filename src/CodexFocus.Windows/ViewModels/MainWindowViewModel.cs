@@ -31,6 +31,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     private string statusText = "初始化中";
     private string antigravityWindowText = "未检测";
     private string codexWindowText = "未检测";
+    private string orcaWindowText = "未检测";
     private string douyinWindowText = "未检测";
     private string antigravityHookStatusText = "未检测";
     private double pollIntervalSeconds;
@@ -39,6 +40,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     private bool startWithWindows;
     private bool monitorAntigravity;
     private bool monitorCodex;
+    private bool monitorOrca;
     private bool douyinAspectRatioLocked;
     private bool douyinAlwaysOnTop;
     private int douyinTargetWidth;
@@ -47,6 +49,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     private string douyinKeywordsText = "";
     private string codexKeywordsText = "";
     private string antigravityKeywordsText = "";
+    private string orcaKeywordsText = "";
     private bool isMonitoring;
     private WindowMatch? selectedDouyinWindow;
 
@@ -88,6 +91,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         TestDouyinCommand = new RelayCommand(() => douyinController.ActivateDouyinForTest());
         TestCodexCommand = new RelayCommand(() => douyinController.ActivateCodexForTest());
         TestAntigravityCommand = new RelayCommand(() => douyinController.ActivateAntigravityForTest());
+        TestOrcaCommand = new RelayCommand(() => douyinController.ActivateOrcaForTest());
         LaunchMiniDouyinCommand = new RelayCommand(() => douyinController.LaunchMiniDouyin());
         ApplyDouyinSizeCommand = new RelayCommand(ApplyCurrentDouyinSize);
         SetPortraitRatioCommand = new RelayCommand(() => SetAspectRatio(9, 16, 360));
@@ -152,6 +156,8 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
 
     public RelayCommand TestAntigravityCommand { get; }
 
+    public RelayCommand TestOrcaCommand { get; }
+
     public RelayCommand LaunchMiniDouyinCommand { get; }
 
     public RelayCommand ApplyDouyinSizeCommand { get; }
@@ -186,6 +192,12 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     {
         get => codexWindowText;
         private set => SetProperty(ref codexWindowText, value);
+    }
+
+    public string OrcaWindowText
+    {
+        get => orcaWindowText;
+        private set => SetProperty(ref orcaWindowText, value);
     }
 
     public string DouyinWindowText
@@ -341,6 +353,12 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         set => SetProperty(ref monitorCodex, value);
     }
 
+    public bool MonitorOrca
+    {
+        get => monitorOrca;
+        set => SetProperty(ref monitorOrca, value);
+    }
+
     public bool DouyinAspectRatioLocked
     {
         get => douyinAspectRatioLocked;
@@ -428,6 +446,12 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         set => SetProperty(ref antigravityKeywordsText, value);
     }
 
+    public string OrcaKeywordsText
+    {
+        get => orcaKeywordsText;
+        set => SetProperty(ref orcaKeywordsText, value);
+    }
+
     public bool IsMonitoring
     {
         get => isMonitoring;
@@ -461,7 +485,10 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
 
     private CodexActivityMonitor CreateCodexMonitor()
     {
-        var reader = new CodexTranscriptReader(sessionsRoot);
+        var reader = new CodexTranscriptReader(
+            sessionsRoot,
+            includeCodexDesktop: settings.MonitorCodex,
+            includeOrca: settings.MonitorOrca);
         return new CodexActivityMonitor(
             reader,
             douyinController,
@@ -472,7 +499,10 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
 
     private CodexActivityMonitor CreateAntigravityMonitor()
     {
-        var reader = new AntigravityEventReader(antigravityHookInstaller.EventFilePath);
+        var reader = new AntigravityEventReader(
+            antigravityHookInstaller.EventFilePath,
+            includeAntigravity: settings.MonitorAntigravity,
+            includeOrca: settings.MonitorOrca);
         return new CodexActivityMonitor(
             reader,
             douyinController,
@@ -500,7 +530,8 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
     private void StartMonitoring()
     {
         SaveSettings();
-        if (settings.MonitorAntigravity && !antigravityHookInstaller.IsInstalled())
+        var needsAgHook = settings.MonitorAntigravity || settings.MonitorOrca;
+        if (needsAgHook && !antigravityHookInstaller.IsInstalled())
         {
             InstallAntigravityHook();
         }
@@ -508,12 +539,12 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         codexMonitor = CreateCodexMonitor();
         antigravityMonitor = CreateAntigravityMonitor();
 
-        if (settings.MonitorCodex)
+        if (settings.MonitorCodex || settings.MonitorOrca)
         {
             codexMonitor.Start();
         }
 
-        if (settings.MonitorAntigravity)
+        if (settings.MonitorAntigravity || settings.MonitorOrca)
         {
             antigravityMonitor.Start();
         }
@@ -546,8 +577,8 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             var shouldRefreshLabels = (++tickCounter % 4) == 0;
-            var monitorAg = settings.MonitorAntigravity;
-            var monitorCx = settings.MonitorCodex;
+            var monitorAg = settings.MonitorAntigravity || settings.MonitorOrca;
+            var monitorCx = settings.MonitorCodex || settings.MonitorOrca;
 
             var snapshot = await Task.Run(async () =>
             {
@@ -585,13 +616,15 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
 
     private void UpdateCombinedStatusText()
     {
-        if (settings.MonitorAntigravity && antigravityMonitor.State is FocusMonitorState.Busy or FocusMonitorState.WaitingApproval)
+        if ((settings.MonitorAntigravity || settings.MonitorOrca) &&
+            antigravityMonitor.State is FocusMonitorState.Busy or FocusMonitorState.WaitingApproval)
         {
             StatusText = antigravityMonitor.StatusText;
             return;
         }
 
-        if (settings.MonitorCodex && codexMonitor.State is FocusMonitorState.Busy or FocusMonitorState.WaitingApproval)
+        if ((settings.MonitorCodex || settings.MonitorOrca) &&
+            codexMonitor.State is FocusMonitorState.Busy or FocusMonitorState.WaitingApproval)
         {
             StatusText = codexMonitor.StatusText;
             return;
@@ -613,6 +646,11 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
             active.Add("GPT / Codex");
         }
 
+        if (settings.MonitorOrca)
+        {
+            active.Add("Orca");
+        }
+
         return active.Count == 0 ? "无（请至少勾选一个 AI）" : string.Join(" + ", active);
     }
 
@@ -624,6 +662,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         settings.StartWithWindows = StartWithWindows;
         settings.MonitorAntigravity = MonitorAntigravity;
         settings.MonitorCodex = MonitorCodex;
+        settings.MonitorOrca = MonitorOrca;
         settings.DouyinAspectRatioLocked = DouyinAspectRatioLocked;
         settings.DouyinAlwaysOnTop = DouyinAlwaysOnTop;
         settings.DouyinTargetWidth = DouyinTargetWidth;
@@ -632,6 +671,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         settings.DouyinWindowKeywords = SplitKeywords(DouyinKeywordsText);
         settings.CodexWindowKeywords = SplitKeywords(CodexKeywordsText);
         settings.AntigravityWindowKeywords = SplitKeywords(AntigravityKeywordsText);
+        settings.OrcaWindowKeywords = SplitKeywords(OrcaKeywordsText);
         settings.Normalize();
         ApplySettingsToProperties();
         settingsStore.Save(settings);
@@ -645,9 +685,11 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         var windows = snapshot ?? windowActivator.EnumerateWindows();
         var antigravity = windowActivator.FindFirst(windows, settings.AntigravityWindowKeywords, allowTitleMatch: false);
         var codex = windowActivator.FindFirst(windows, settings.CodexWindowKeywords, allowTitleMatch: false);
+        var orca = windowActivator.FindFirst(windows, settings.OrcaWindowKeywords, allowTitleMatch: false);
         var douyin = douyinController.FindDouyinWindow(windows);
         AntigravityWindowText = antigravity?.Description ?? "未找到反重力窗口";
         CodexWindowText = codex?.Description ?? "未找到 GPT / Codex 窗口";
+        OrcaWindowText = orca?.Description ?? "未找到 Orca 窗口";
         DouyinWindowText = douyin is null
             ? "未找到抖音窗口（可点下方一键打开小窗）"
             : $"{douyin.Description} [{douyin.Right - douyin.Left}×{douyin.Bottom - douyin.Top}]";
@@ -751,6 +793,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         StartWithWindows = settings.StartWithWindows || startupRegistry.IsEnabled();
         MonitorAntigravity = settings.MonitorAntigravity;
         MonitorCodex = settings.MonitorCodex;
+        MonitorOrca = settings.MonitorOrca;
         douyinAspectRatioLocked = settings.DouyinAspectRatioLocked;
         douyinAlwaysOnTop = settings.DouyinAlwaysOnTop;
         douyinAspectWidth = settings.DouyinAspectWidth;
@@ -766,6 +809,7 @@ public sealed class MainWindowViewModel : ObservableObject, IDisposable
         DouyinKeywordsText = string.Join(", ", settings.DouyinWindowKeywords);
         CodexKeywordsText = string.Join(", ", settings.CodexWindowKeywords);
         AntigravityKeywordsText = string.Join(", ", settings.AntigravityWindowKeywords);
+        OrcaKeywordsText = string.Join(", ", settings.OrcaWindowKeywords);
     }
 
     private void AddLog(string message)

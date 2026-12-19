@@ -8,23 +8,32 @@ public sealed class CodexTranscriptReader : ICodexTranscriptSource
 {
     private static readonly TimeSpan RecentWindow = TimeSpan.FromHours(24);
     private readonly string sessionsRoot;
-    private readonly DateTimeOffset now;
+    private readonly Func<DateTimeOffset> nowProvider;
+    private readonly bool includeCodexDesktop;
+    private readonly bool includeOrca;
 
-    public CodexTranscriptReader(string sessionsRoot)
-        : this(sessionsRoot, DateTimeOffset.UtcNow)
+    public CodexTranscriptReader(string sessionsRoot, bool includeCodexDesktop = true, bool includeOrca = true)
+        : this(sessionsRoot, () => DateTimeOffset.UtcNow, includeCodexDesktop, includeOrca)
     {
     }
 
-    public CodexTranscriptReader(string sessionsRoot, DateTimeOffset now)
+    public CodexTranscriptReader(string sessionsRoot, DateTimeOffset now, bool includeCodexDesktop = true, bool includeOrca = true)
+        : this(sessionsRoot, () => now, includeCodexDesktop, includeOrca)
+    {
+    }
+
+    private CodexTranscriptReader(string sessionsRoot, Func<DateTimeOffset> nowProvider, bool includeCodexDesktop, bool includeOrca)
     {
         this.sessionsRoot = sessionsRoot;
-        this.now = now;
+        this.nowProvider = nowProvider;
+        this.includeCodexDesktop = includeCodexDesktop;
+        this.includeOrca = includeOrca;
     }
 
     public CodexTaskEvent? LatestTaskEvent()
     {
-        return RecentCodexDesktopSessionFiles()
-            .Select(LatestTaskEventInFile)
+        return RecentSessionFiles()
+            .Select(item => LatestTaskEventInFile(item.Path, item.Target))
             .OfType<CodexTaskEvent>()
             .OrderBy(e => e.Timestamp)
             .ThenBy(e => e.LineNumber)
@@ -83,14 +92,14 @@ public sealed class CodexTranscriptReader : ICodexTranscriptSource
         return new CodexSessionState(null, pending);
     }
 
-    private CodexTaskEvent? LatestTaskEventInFile(string path)
+    private CodexTaskEvent? LatestTaskEventInFile(string path, AgentTarget sessionTarget)
     {
         CodexTaskEvent? latest = null;
         var lineNumber = 0;
         foreach (var line in ReadTailLines(path, 1_000_000))
         {
             lineNumber++;
-            var taskEvent = TryParseTaskEvent(line, path, lineNumber);
+            var taskEvent = TryParseTaskEvent(line, path, lineNumber, sessionTarget);
             if (taskEvent is not null)
             {
                 latest = taskEvent;
@@ -100,20 +109,33 @@ public sealed class CodexTranscriptReader : ICodexTranscriptSource
         return latest;
     }
 
-    private IEnumerable<string> RecentCodexDesktopSessionFiles()
+    private IEnumerable<(string Path, AgentTarget Target)> RecentSessionFiles()
     {
-        if (!Directory.Exists(sessionsRoot))
+        if ((!includeCodexDesktop && !includeOrca) || !Directory.Exists(sessionsRoot))
         {
             return [];
         }
 
-        var cutoff = now.UtcDateTime - RecentWindow;
-        return Directory.EnumerateFiles(sessionsRoot, "*.jsonl", SearchOption.AllDirectories)
-            .Where(path => File.GetLastWriteTimeUtc(path) >= cutoff)
-            .Where(IsCodexDesktopSession);
+        var cutoff = nowProvider().UtcDateTime - RecentWindow;
+        var results = new List<(string Path, AgentTarget Target)>();
+        foreach (var path in Directory.EnumerateFiles(sessionsRoot, "*.jsonl", SearchOption.AllDirectories))
+        {
+            if (File.GetLastWriteTimeUtc(path) < cutoff)
+            {
+                continue;
+            }
+
+            var target = ClassifySessionTarget(path);
+            if (target is not null)
+            {
+                results.Add((path, target.Value));
+            }
+        }
+
+        return results;
     }
 
-    private static bool IsCodexDesktopSession(string path)
+    private AgentTarget? ClassifySessionTarget(string path)
     {
         foreach (var line in ReadAllLinesShared(path).Take(50))
         {
@@ -125,10 +147,30 @@ public sealed class CodexTranscriptReader : ICodexTranscriptSource
                     continue;
                 }
 
-                if (document.RootElement.TryGetProperty("payload", out var payload) &&
-                    StringEquals(payload, "originator", "Codex Desktop"))
+                if (!document.RootElement.TryGetProperty("payload", out var payload))
                 {
-                    return true;
+                    continue;
+                }
+
+                var originator = payload.TryGetProperty("originator", out var originatorElement)
+                    ? originatorElement.GetString() ?? ""
+                    : "";
+
+                if (string.Equals(originator, "Codex Desktop", StringComparison.Ordinal))
+                {
+                    return includeCodexDesktop ? AgentTarget.Codex : null;
+                }
+
+                if (originator.Contains("orca", StringComparison.OrdinalIgnoreCase))
+                {
+                    return includeOrca ? AgentTarget.Orca : null;
+                }
+
+                if (includeOrca &&
+                    payload.TryGetProperty("cwd", out var cwdElement) &&
+                    (cwdElement.GetString() ?? "").Contains(".orca", StringComparison.OrdinalIgnoreCase))
+                {
+                    return AgentTarget.Orca;
                 }
             }
             catch (JsonException)
@@ -136,10 +178,10 @@ public sealed class CodexTranscriptReader : ICodexTranscriptSource
             }
         }
 
-        return false;
+        return null;
     }
 
-    private static CodexTaskEvent? TryParseTaskEvent(string line, string path, int lineNumber)
+    private static CodexTaskEvent? TryParseTaskEvent(string line, string path, int lineNumber, AgentTarget? targetOverride = null)
     {
         try
         {
@@ -164,7 +206,7 @@ public sealed class CodexTranscriptReader : ICodexTranscriptSource
             var turnId = turnElement.GetString();
             return kind is null || string.IsNullOrWhiteSpace(turnId)
                 ? null
-                : new CodexTaskEvent(kind.Value, turnId, timestamp, path, lineNumber);
+                : new CodexTaskEvent(kind.Value, turnId, timestamp, path, lineNumber, targetOverride);
         }
         catch (JsonException)
         {

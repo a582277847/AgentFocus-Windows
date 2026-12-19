@@ -113,12 +113,15 @@ public sealed class CodexActivityMonitor
         switchedToDouyin = false;
         currentlyInDouyin = false;
         State = FocusMonitorState.Busy;
-        StatusText = $"{targetName} 任务进行中，等待确认是否为长任务";
+        var activeName = EffectiveTarget.DisplayName();
+        StatusText = $"{activeName} 任务进行中，等待确认是否为长任务";
         if (switchDelay <= TimeSpan.Zero)
         {
             await SwitchToDouyinAsync(cancellationToken).ConfigureAwait(false);
         }
     }
+
+    private AgentTarget EffectiveTarget => activeStartEvent?.TargetOverride ?? target;
 
     private async Task TickActiveAsync(CancellationToken cancellationToken)
     {
@@ -157,28 +160,31 @@ public sealed class CodexActivityMonitor
         }
 
         State = FocusMonitorState.Busy;
+        var activeName = EffectiveTarget.DisplayName();
         if (!switchedToDouyin && activeStartedAt is not null && now() - activeStartedAt >= switchDelay)
         {
             switchedToDouyin = true;
             currentlyInDouyin = true;
-            StatusText = $"{targetName} 长任务进行中，已切到抖音";
+            StatusText = $"{activeName} 长任务进行中，已切到抖音";
             await actions.ResumeDouyinAsync(cancellationToken).ConfigureAwait(false);
             return;
         }
 
-        StatusText = switchedToDouyin ? $"{targetName} 任务进行中" : $"{targetName} 任务进行中，暂不切换";
+        StatusText = switchedToDouyin ? $"{activeName} 任务进行中" : $"{activeName} 任务进行中，暂不切换";
     }
 
     private async Task SwitchToDouyinAsync(CancellationToken cancellationToken)
     {
         switchedToDouyin = true;
         currentlyInDouyin = true;
-        StatusText = $"{targetName} 任务进行中，已切到抖音";
+        StatusText = $"{EffectiveTarget.DisplayName()} 任务进行中，已切到抖音";
         await actions.ResumeDouyinAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private async Task CompleteActiveTaskAsync(CodexTaskEvent completion, CancellationToken cancellationToken)
     {
+        var returnTarget = EffectiveTarget;
+        var returnName = returnTarget.DisplayName();
         observedEventKey = completion.Key;
         var shouldPauseAndReturn = currentlyInDouyin;
         activeStartEvent = null;
@@ -188,13 +194,13 @@ public sealed class CodexActivityMonitor
         currentlyInDouyin = false;
         State = FocusMonitorState.Idle;
         StatusText = completion.Kind == CodexTranscriptEventKind.TurnAborted
-            ? $"{targetName} 任务已中断"
-            : $"{targetName} 任务完成";
+            ? $"{returnName} 任务已中断"
+            : $"{returnName} 任务完成";
 
         if (shouldPauseAndReturn)
         {
-            StatusText += $"，正在暂停抖音并切回 {targetName}";
-            await actions.PauseDouyinAndReturnAsync(target, cancellationToken).ConfigureAwait(false);
+            StatusText += $"，正在暂停抖音并切回 {returnName}";
+            await actions.PauseDouyinAndReturnAsync(returnTarget, cancellationToken).ConfigureAwait(false);
         }
         else
         {
@@ -204,18 +210,20 @@ public sealed class CodexActivityMonitor
 
     private async Task HandlePendingApprovalAsync(CodexApprovalEvent approval, CancellationToken cancellationToken)
     {
+        var returnTarget = EffectiveTarget;
+        var returnName = returnTarget.DisplayName();
         State = FocusMonitorState.WaitingApproval;
         if (activeApprovalCallId == approval.CallId)
         {
-            StatusText = $"{targetName} 正在等待权限确认";
+            StatusText = $"{returnName} 正在等待权限确认";
             return;
         }
 
         activeApprovalCallId = approval.CallId;
-        StatusText = switchedToDouyin ? $"{targetName} 等待权限确认，正在暂停抖音并切回" : $"{targetName} 等待权限确认";
+        StatusText = switchedToDouyin ? $"{returnName} 等待权限确认，正在暂停抖音并切回" : $"{returnName} 等待权限确认";
         if (currentlyInDouyin)
         {
-            await actions.PauseDouyinAndReturnAsync(target, cancellationToken).ConfigureAwait(false);
+            await actions.PauseDouyinAndReturnAsync(returnTarget, cancellationToken).ConfigureAwait(false);
             currentlyInDouyin = false;
         }
     }

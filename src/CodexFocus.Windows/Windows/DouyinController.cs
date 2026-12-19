@@ -323,6 +323,11 @@ public sealed class DouyinController : ICodexFocusActions
         return ActivateAgent(AgentTarget.Antigravity);
     }
 
+    public bool ActivateOrcaForTest()
+    {
+        return ActivateAgent(AgentTarget.Orca);
+    }
+
     public async Task SendDouyinClearScreenAsync()
     {
         await SendDouyinShortcutAsync(NativeMethods.VkJ, withAlt: false, "清屏 (J)").ConfigureAwait(false);
@@ -597,9 +602,12 @@ public sealed class DouyinController : ICodexFocusActions
 
     private bool ActivateAgent(AgentTarget target)
     {
-        var keywords = target == AgentTarget.Antigravity
-            ? settings.AntigravityWindowKeywords
-            : settings.CodexWindowKeywords;
+        var keywords = target switch
+        {
+            AgentTarget.Antigravity => settings.AntigravityWindowKeywords,
+            AgentTarget.Orca => settings.OrcaWindowKeywords,
+            _ => settings.CodexWindowKeywords
+        };
         var name = target.DisplayName();
 
         var match = windowActivator.FindFirst(keywords, allowTitleMatch: false);

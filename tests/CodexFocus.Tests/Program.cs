@@ -28,6 +28,9 @@ var tests = new (string Name, Action Body)[]
     ("Antigravity event reader handles multi-invocation turn", AntigravityAndMiniDouyinTests.AntigravityEventReaderHandlesMultiInvocationTurn),
     ("Window matcher matches Edge Douyin by title when allowed", AntigravityAndMiniDouyinTests.WindowMatcherMatchesEdgeDouyinByTitleWhenAllowed),
     ("Settings defaults include Antigravity, ChatGPT, and 9:16 ratio", AntigravityAndMiniDouyinTests.AppSettingsDefaultsIncludeAntigravityChatGptAndAspectRatio),
+    ("Antigravity event reader tags Orca source", AntigravityAndMiniDouyinTests.AntigravityEventReaderTagsOrcaSource),
+    ("Codex transcript reader tags Orca Desktop sessions", AntigravityAndMiniDouyinTests.CodexTranscriptReaderTagsOrcaDesktopSessions),
+    ("Monitor returns to Orca when event targets Orca", AntigravityAndMiniDouyinTests.MonitorReturnsToOrcaWhenEventTargetsOrca),
 };
 
 var failed = 0;

@@ -5,7 +5,8 @@ namespace CodexFocus.Core.Monitoring;
 public enum AgentTarget
 {
     Codex,
-    Antigravity
+    Antigravity,
+    Orca
 }
 
 public static class AgentTargetExtensions
@@ -13,6 +14,7 @@ public static class AgentTargetExtensions
     public static string DisplayName(this AgentTarget target) => target switch
     {
         AgentTarget.Antigravity => "反重力",
+        AgentTarget.Orca => "Orca",
         _ => "GPT / Codex"
     };
 }

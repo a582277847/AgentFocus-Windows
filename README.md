@@ -1,19 +1,20 @@
-# AgentFocus-Windows（反重力 Antigravity + GPT/Codex 抖音小窗自动切换）
+# AgentFocus-Windows（反重力 Antigravity + GPT/Codex + Orca 抖音小窗自动切换）
 
 <p align="center">
   <img src="./docs/assets/agent-focus-meme.jpg" alt="AgentFocus-Windows" width="380" />
 </p>
 
-> 基于开源项目 [Xhuiz/CodexFocus-Windows](https://github.com/Xhuiz/CodexFocus-Windows) 与原版 [GeniusMarker/CodexFocus](https://github.com/GeniusMarker/CodexFocus) 深度改造，新增 **Google Antigravity（反重力）** 与 **GPT / Codex Desktop** 双引擎支持、低内存 Edge 抖音小窗、不抢鼠标控制、标题栏悬浮置顶图钉及系统托盘常驻。
+> 基于开源项目 [Xhuiz/CodexFocus-Windows](https://github.com/Xhuiz/CodexFocus-Windows) 与原版 [GeniusMarker/CodexFocus](https://github.com/GeniusMarker/CodexFocus) 深度改造，新增 **Google Antigravity（反重力）**、**GPT / Codex Desktop** 与 **Orca（多 Agent 工作台）** 支持、低内存 Edge 抖音小窗、不抢鼠标控制、标题栏悬浮置顶图钉及系统托盘常驻。
 
 > [!IMPORTANT]
-> **测试范围说明**：作者目前**仅实测了 Google Antigravity（反重力）+ Edge 抖音小窗**的完整联动流程；GPT / Codex 桌面端、抖音桌面客户端以及其他 Windows 版本/环境**均未做完整测试**，如遇到兼容问题欢迎提 Issue 或 PR。
+> **测试范围说明**：作者目前**仅实测了 Google Antigravity（反重力）+ Edge 抖音小窗**的完整联动流程；GPT / Codex 桌面端、Orca、抖音桌面客户端以及其他 Windows 版本/环境**均未做完整实测**，如遇到兼容问题欢迎提 Issue 或 PR。
 
 ## 核心功能
 
-- **双 AI 引擎自动监听（谁干完切回谁）**
-  - **Google Antigravity（反重力）**：一键自动写入 `~/.gemini/config/hooks.json`（保留你原有的 Hook 配置），通过 `PreInvocation` / `Stop` 钩子实时感知任务开始与结束。
+- **三引擎自动监听（谁干完切回谁）**
+  - **Google Antigravity（反重力）**：一键自动写入 `~/.gemini/config/hooks.json`（保留你原有的 `orca-status` 等 Hook 配置），通过 `PreInvocation` / `Stop` 钩子实时感知任务开始与结束。
   - **GPT / Codex Desktop**：监听 `~/.codex/sessions` 会话日志，默认兼容 Windows 下 `ChatGPT.exe` 与 `Codex.exe` 进程名。
+  - **Orca（反重力 & Codex）**：自动识别在 Orca 中运行的 Antigravity（通过 `ORCA_PANE_KEY` 环境变量）与 Codex（通过会话 `originator: orca_desktop`），任务完成后自动暂停抖音并**精准切回 `Orca.exe` 窗口**。
 - **不抢鼠标 + 智能防误暂停**
   - 通过 Windows 系统媒体会话（SMTC）检测抖音真实播放状态，若发消息时视频已在播放则保持播放、绝不误暂停；
   - 使用系统媒体控制 / 空格键（`Space`）暂停与恢复，全程**不移动你的鼠标指针**。
@@ -31,8 +32,8 @@
 
 ### 方式一：直接下载 Release（推荐）
 1. 前往 [Releases](https://github.com/a582277847/AgentFocus-Windows/releases) 下载：
-   - **单文件直接运行版**：`AgentFocus-Windows-v2.2.0-win-x64.exe`（下载即用，无需解压）；
-   - **完整压缩包**：`AgentFocus-Windows-v2.2.0-win-x64.zip`（含单文件 `.exe` + `douyin-mini-css` 抖音小窗精简扩展）。
+   - **单文件直接运行版**：`AgentFocus-Windows-v2.4.0-win-x64.exe`（下载即用，无需解压）；
+   - **完整压缩包**：`AgentFocus-Windows-v2.4.0-win-x64.zip`（含单文件 `.exe` + 最新 `douyin-mini-css` 抖音小窗精简扩展）。
    - *(需系统已安装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0))*
 2. 双击运行 `.exe`；
 3. 首次启动会自动配置反重力 Hook（在反重力中开启新对话或重启后立即生效）；

@@ -55,9 +55,13 @@ public sealed class AppSettings
 
     public List<string> AntigravityWindowKeywords { get; set; } = [];
 
+    public List<string> OrcaWindowKeywords { get; set; } = [];
+
     public bool MonitorCodex { get; set; } = true;
 
     public bool MonitorAntigravity { get; set; } = true;
+
+    public bool MonitorOrca { get; set; } = true;
 
     public bool DouyinAspectRatioLocked { get; set; } = true;
 
@@ -98,6 +102,7 @@ public sealed class AppSettings
             StartWithWindows = false,
             MonitorCodex = true,
             MonitorAntigravity = true,
+            MonitorOrca = true,
             DouyinAspectRatioLocked = true,
             DouyinAspectWidth = 9,
             DouyinAspectHeight = 16,
@@ -105,7 +110,8 @@ public sealed class AppSettings
             DouyinAlwaysOnTop = false,
             DouyinWindowKeywords = ["正在努力工作", "抖音", "Douyin", "TikTok", "douyin"],
             CodexWindowKeywords = ["ChatGPT", "Codex"],
-            AntigravityWindowKeywords = ["Antigravity"]
+            AntigravityWindowKeywords = ["Antigravity"],
+            OrcaWindowKeywords = ["Orca"]
         };
     }
 
@@ -132,6 +138,11 @@ public sealed class AppSettings
         if (AntigravityWindowKeywords.Count == 0)
         {
             AntigravityWindowKeywords = ["Antigravity"];
+        }
+
+        if (OrcaWindowKeywords.Count == 0)
+        {
+            OrcaWindowKeywords = ["Orca"];
         }
 
         if (CloseBehavior is not ("Ask" or "MinimizeToTray" or "Exit"))
